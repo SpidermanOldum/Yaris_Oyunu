@@ -7,10 +7,13 @@
   const GEAR_BOUNDS = [0, 45, 85, 125, 170, 225, 360];
   // Kalite seviyeleri: [dokunmatik, masaüstü]. 0 = tam görünüm; düşük seviyeler yalnızca
   // çözünürlük/güncelleme sıklığını azaltır, sahnenin görünümü değişmez.
+  // dpr: piksel oranı sınırı, shadow/reflect/ai: kaç karede bir güncelleneceği,
+  // smoke: duman ışın adımı, blur/mbSkip: hareket bulanıklığı örnek/hız, rays: güneş ışını örneği.
   const QUALITY = [
-    { dpr: [1.5, 2], shadow: [2, 1], reflect: [2, 1], ai: [12, 6], smoke: 14 },
-    { dpr: [1.25, 1.5], shadow: [2, 2], reflect: [2, 2], ai: [12, 12], smoke: 11 },
-    { dpr: [1, 1], shadow: [3, 2], reflect: [3, 2], ai: [18, 12], smoke: 9 }
+    { dpr: [1.25, 2], shadow: [2, 1], reflect: [3, 1], ai: [24, 6], smoke: [12, 14], blur: [6, 12], mbSkip: [1, 1], rays: [20, 48] },
+    { dpr: [1, 1.5], shadow: [3, 2], reflect: [6, 2], ai: [36, 12], smoke: [8, 11], blur: [5, 10], mbSkip: [1, 1], rays: [14, 40] },
+    { dpr: [0.85, 1], shadow: [4, 2], reflect: [9, 3], ai: [48, 12], smoke: [6, 9], blur: [4, 8], mbSkip: [2, 1], rays: [10, 32] },
+    { dpr: [0.75, 1], shadow: [6, 3], reflect: [12, 4], ai: [72, 18], smoke: [4, 6], blur: [3, 6], mbSkip: [2, 2], rays: [8, 24] }
   ];
 
   function _cmpStandings(a, b) {
@@ -24,9 +27,22 @@
     constructor(canvas) {
       this.canvas = canvas;
       this._isTouch = NR.isTouchDevice();
+      this.settings = { difficulty: 'normal', laps: CFG.track.defaultLaps, muted: false, map: 'circuit', car: 'hyper', mode: null };
+      this.records = {
+        easy: { bestLap: null, bestRace: null, wins: 0, races: 0 },
+        normal: { bestLap: null, bestRace: null, wins: 0, races: 0 },
+        hard: { bestLap: null, bestRace: null, wins: 0, races: 0 }
+      };
+      this.recordsByMap = { circuit: this.records };
+      this._loadSave();
+      if (this.settings.mode !== 'mobile' && this.settings.mode !== 'pc') {
+        this.settings.mode = this._isTouch ? 'mobile' : 'pc';
+      }
+      // Grafik profili: 'mobile' = telefon modu (hızlı, düşük hedefler), 'pc' = bilgisayar modu (tam kalite).
+      this._profile = this.settings.mode;
       this._qualityLevel = -1;
       this._qualityCfg = null;
-      this._perfWarmup = 90;
+      this._perfWarmup = this._profile === 'mobile' ? 40 : 90;
       this._perfFrames = 0;
       this._perfSum = 0;
       this._perfGood = 0;
@@ -39,20 +55,11 @@
       this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
       this.renderer.toneMappingExposure = 1.06;
-      NR.maxAniso = this.renderer.capabilities.getMaxAnisotropy();
+      this._applyDeviceCaps();
 
       this.scene = new THREE.Scene();
       this.camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.3, 7000);
       this._applyQuality(0);
-
-      this.settings = { difficulty: 'normal', laps: CFG.track.defaultLaps, muted: false, map: 'circuit', car: 'hyper' };
-      this.records = {
-        easy: { bestLap: null, bestRace: null, wins: 0, races: 0 },
-        normal: { bestLap: null, bestRace: null, wins: 0, races: 0 },
-        hard: { bestLap: null, bestRace: null, wins: 0, races: 0 }
-      };
-      this.recordsByMap = { circuit: this.records };
-      this._loadSave();
       this._selectRecords();
 
       this.track = new NR.Track(this.scene, this.renderer, NR.mapConfig(this.settings.map));
@@ -136,6 +143,7 @@
           this.settings.muted = !!data.settings.muted;
           if (Object.prototype.hasOwnProperty.call(NR.maps, data.settings.map)) this.settings.map = data.settings.map;
           if (NR.fleet.some(function (c) { return c.id === data.settings.car; })) this.settings.car = data.settings.car;
+          if (data.settings.mode === 'mobile' || data.settings.mode === 'pc') this.settings.mode = data.settings.mode;
         }
         if (data && data.recordsByMap) {
           for (const id of Object.keys(NR.maps)) if (data.recordsByMap[id]) this.recordsByMap[id] = data.recordsByMap[id];
@@ -346,7 +354,7 @@
           const d = b.getAttribute('data-diff');
           if (!CFG.difficulties[d]) return;
           self.settings.difficulty = d; self.audio.unlock(); self.audio.click();
-          self._save(); self.hud.setMenuSelection(self.settings.difficulty, self.settings.laps);
+          self._save(); self.hud.setMenuSelection(self.settings.difficulty, self.settings.laps, self.settings.mode);
           self.hud.renderRecords(self.records, self.settings.difficulty);
         });
       });
@@ -355,7 +363,13 @@
           const n = Number(b.getAttribute('data-laps'));
           if (CFG.track.lapsOptions.indexOf(n) < 0) return;
           self.settings.laps = n; self.audio.unlock(); self.audio.click();
-          self._save(); self.hud.setMenuSelection(self.settings.difficulty, self.settings.laps);
+          self._save(); self.hud.setMenuSelection(self.settings.difficulty, self.settings.laps, self.settings.mode);
+        });
+      });
+      document.querySelectorAll('[data-mode]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          self.audio.unlock(); self.audio.click();
+          self.setMode(b.getAttribute('data-mode'));
         });
       });
 
@@ -517,17 +531,98 @@
     }
 
     /* ================= Kalite / çözünürlük ölçekleme ================= */
+    // Profilo göre yansıma küpü, gölge haritası, PMREM sıklığı ve doku anizotropisi.
+    _applyDeviceCaps() {
+      const mobile = this._profile === 'mobile';
+      NR.cubeSizeP = mobile ? 256 : 512;
+      NR.cubeSizeAI = mobile ? 128 : 256;
+      NR.pmremEvery = mobile ? 4 : 2;
+      NR.shadowSize = mobile ? 1024 : 2048;
+      if (this.renderer) NR.maxAniso = Math.min(this.renderer.capabilities.getMaxAnisotropy(), mobile ? 4 : 16);
+    }
+
+    _applyShadowSize() {
+      const sun = this.track && this.track.sun;
+      if (!sun || !sun.shadow) return;
+      const res = NR.shadowSize || 2048;
+      if (sun.shadow.mapSize.x !== res) {
+        sun.shadow.mapSize.set(res, res);
+        if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+      }
+      this._shadowFrame = -1;
+      this._needsRender = true;
+    }
+
+    _applyAniso() {
+      const v = NR.maxAniso || 4, seen = new Set();
+      this.scene.traverse(function (o) {
+        const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : null;
+        if (!mats) return;
+        for (const m of mats) {
+          for (const k in m) {
+            const tex = m[k];
+            if (!tex || !tex.isTexture || tex.isRenderTargetTexture || tex.isCubeTexture || tex.isFramebufferTexture || seen.has(tex)) continue;
+            seen.add(tex);
+            if (tex.anisotropy !== v) { tex.anisotropy = v; tex.needsUpdate = true; }
+          }
+        }
+      });
+    }
+
+    // Yansıma küplerini yeni boyutla hemen yeniden üretir; eski dokuya bakan envMap kalmaz.
+    _rebuildReflections() {
+      const cars = this.cars;
+      if (!cars || !cars.length) return;
+      for (const car of cars) {
+        const r = car.visual.reflect;
+        if (r && r.dispose) r.dispose();
+      }
+      for (const car of cars) {
+        const r = car.visual.reflect;
+        if (r) r(this.renderer, this.scene);
+      }
+      this.reflectionFrame = 0;
+      this._aiReflectCursor = 0;
+    }
+
+    // Menüdeki "TELEFON MODU" / "BİLGİSAYAR MODU" seçimi; anında uygulanır ve kaydedilir.
+    setMode(mode) {
+      if (mode !== 'mobile' && mode !== 'pc') return;
+      if (this.settings.mode === mode) return;
+      this.settings.mode = mode;
+      this._profile = mode;
+      this._applyDeviceCaps();
+      this._rebuildReflections();
+      this._applyShadowSize();
+      this._applyAniso();
+      this._qualityLevel = -1;
+      this._qualityCfg = null;
+      this._perfWarmup = 20;
+      this._applyQuality(0);
+      this._save();
+      if (this.hud) this.hud.setMenuSelection(this.settings.difficulty, this.settings.laps, this.settings.mode);
+    }
+
     _applyQuality(level) {
       level = U.clamp(level | 0, 0, QUALITY.length - 1);
       if (level === this._qualityLevel && this._qualityCfg) return;
-      const q = QUALITY[level], t = this._isTouch ? 0 : 1;
+      const mobile = this._profile === 'mobile';
+      const q = QUALITY[level], t = mobile ? 0 : 1;
       this._qualityLevel = level;
-      this._qualityCfg = { dpr: q.dpr[t], shadow: q.shadow[t], reflect: q.reflect[t], ai: q.ai[t], smoke: q.smoke };
-      if (NR.setSmokeSteps) NR.setSmokeSteps(q.smoke);
+      this._qualityCfg = {
+        dpr: q.dpr[t], shadow: q.shadow[t], reflect: q.reflect[t], ai: q.ai[t], smoke: q.smoke[t],
+        blur: q.blur[t], mbSkip: q.mbSkip[t], rays: q.rays[t]
+      };
+      if (NR.setSmokeSteps) NR.setSmokeSteps(q.smoke[t]);
+      if (NR.motionBlur && NR.motionBlur.settings) {
+        NR.motionBlur.settings.taps = q.blur[t];
+        NR.motionBlur.settings.interval = q.mbSkip[t];
+      }
+      if (NR.setGodRaySamples) NR.setGodRaySamples(q.rays[t]);
       this._perfFrames = 0;
       this._perfSum = 0;
       this._perfGood = 0;
-      this._perfCooldown = 2.5;
+      this._perfCooldown = mobile ? 1.5 : 2.5;
       this._shadowFrame = -1;
       this._needsRender = true;
       this._applyPixelRatio();
@@ -553,21 +648,28 @@
       if (this._perfCooldown > 0) { this._perfCooldown -= raw; return; }
       this._perfFrames++;
       this._perfSum += raw;
-      if (this._perfFrames < 50) return;
+      const touch = this._profile === 'mobile';
+      if (this._perfFrames < (touch ? 30 : 50)) return;
       const avg = this._perfSum / this._perfFrames;
       this._perfFrames = 0;
       this._perfSum = 0;
+      const slow = touch ? 0.0245 : 0.023;
+      const fast = touch ? 0.0115 : 0.0135;
       let next = this._qualityLevel;
-      if (avg > 0.023 && this._qualityLevel < QUALITY.length - 1) {
+      if (avg > slow && this._qualityLevel < QUALITY.length - 1) {
         next = this._qualityLevel + 1;
-        this._perfGood = 0;
-      } else if (avg < 0.0135 && this._qualityLevel > 0) {
+      } else if (avg < fast && this._qualityLevel > 0) {
         this._perfGood++;
         if (this._perfGood >= 4) { next = this._qualityLevel - 1; this._perfGood = 0; }
       } else {
-        this._perfGood = 0;
+        this._perfGood = Math.min(0, this._perfGood + 1);
       }
-      if (next !== this._qualityLevel) this._applyQuality(next);
+      if (next !== this._qualityLevel) {
+        const down = next > this._qualityLevel;
+        this._applyQuality(next);
+        // Düşürdükten hemen sonra tekrar yükselmesin: birkaç ölçüm penceresi bekle.
+        if (down) this._perfGood = -4;
+      }
     }
 
     _onResize() {
@@ -579,7 +681,7 @@
     /* ================= Başlat / menü ================= */
     start() {
       this._updateMapInfo();
-      this.hud.setMenuSelection(this.settings.difficulty, this.settings.laps);
+      this.hud.setMenuSelection(this.settings.difficulty, this.settings.laps, this.settings.mode);
       this.hud.setMuted(this.settings.muted);
       this.hud.renderRecords(this.records, this.settings.difficulty);
       this.hud.buildLeaderboard(this.cars);

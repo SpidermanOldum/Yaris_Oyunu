@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const settings = { enabled: true, shutter: 0.7, max: 0.045 };
+  const settings = { enabled: true, shutter: 0.7, max: 0.045, taps: 12, interval: 1 };
   const size = new THREE.Vector2();
   const origin = new THREE.Vector2();
   const vp = new THREE.Matrix4();
@@ -12,7 +12,7 @@
   const changed = [];   // her karede yeniden doldurulur, tahsis yok
   const active = [];
   let velocity, composite, target, frame, quad, screenCamera;
-  let lastTime = 0, serial = 0;
+  let lastTime = 0, serial = 0, runFrame = 0;
 
   function init() {
     velocity = new THREE.ShaderMaterial({
@@ -64,13 +64,13 @@
       depthTest: false, depthWrite: false, toneMapped: false,
       uniforms: {
         tFrame: { value: null }, tVelocity: { value: null },
-        uRange: { value: settings.max }, uTexel: { value: new THREE.Vector2() }
+        uRange: { value: settings.max }, uTexel: { value: new THREE.Vector2() }, uTaps: { value: 12 }
       },
       vertexShader: `varying vec2 vUv;
         void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
       fragmentShader: `
         uniform sampler2D tFrame, tVelocity;
-        uniform float uRange;
+        uniform float uRange, uTaps;
         uniform vec2 uTexel;
         varying vec2 vUv;
         vec2 decodeVelocity(vec4 c) {
@@ -87,7 +87,8 @@
           vec3 sum = vec3(0.0);
           float weight = 0.0;
           for (int i = 0; i < 12; i++) {
-            float t = float(i) / 11.0 - 0.5;
+            if (float(i) >= uTaps) break;
+            float t = float(i) / max(uTaps - 1.0, 1.0) - 0.5;
             vec2 uvSample = clamp(vUv + v * t, uTexel * 0.5, 1.0 - uTexel * 0.5);
             vec4 s = texture2D(tVelocity, uvSample);
             vec2 sv = decodeVelocity(s);
@@ -110,100 +111,111 @@
 
   NR.motionBlur = function (renderer, camera, scene) {
     const now = performance.now();
-    const dt = lastTime ? (now - lastTime) / 1000 : 0;
-    lastTime = now;
-    serial++;
-    if (!settings.enabled) return;
+    if (!settings.enabled) { lastTime = now; return; }
     if (!velocity) init();
     renderer.getDrawingBufferSize(size);
     if (size.x < 1 || size.y < 1) return;
+    let resized = false;
     if (!frame || frame.image.width !== size.x || frame.image.height !== size.y) {
       if (frame) frame.dispose();
       frame = new THREE.FramebufferTexture(size.x, size.y);
       target.setSize(Math.max(1, Math.ceil(size.x / 2)), Math.max(1, Math.ceil(size.y / 2)));
+      resized = true;
     }
+    // interval > 1: hız (geometri) geçişi yalnızca belirli karelerde çizilir, bileşim her karede sürer.
+    const every = Math.max(1, settings.interval | 0);
+    const doVelocity = resized || every === 1 || (runFrame++ % every) === 0;
+    const dt = lastTime ? (now - lastTime) / 1000 : 0;
+    if (doVelocity) { lastTime = now; serial++; }
 
-    velocity.uniforms.uScale.value = dt > 0.001 && dt < 0.1
-      ? Math.min(2, settings.shutter / (60 * dt)) : 0;
-    velocity.uniforms.uRange.value = Math.max(0.001, settings.max);
-    composite.uniforms.uRange.value = velocity.uniforms.uRange.value;
-    camera.updateMatrixWorld();
-    vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    frustum.setFromProjectionMatrix(vp);
+    if (doVelocity) {
+      velocity.uniforms.uScale.value = dt > 0.001 && dt < 0.1
+        ? Math.min(2, settings.shutter / (60 * dt)) : 0;
+      velocity.uniforms.uRange.value = Math.max(0.001, settings.max);
+      composite.uniforms.uRange.value = velocity.uniforms.uRange.value;
+      camera.updateMatrixWorld();
+      vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      frustum.setFromProjectionMatrix(vp);
 
-    const oldTarget = renderer.getRenderTarget();
-    const auto = renderer.autoClear;
-    const shadowUpdate = renderer.shadowMap.autoUpdate;
-    const shadowNeedsUpdate = renderer.shadowMap.needsUpdate;
-    const alpha = renderer.getClearAlpha();
-    renderer.getClearColor(clear);
-    const background = scene.background;
-    const override = scene.overrideMaterial;
-    changed.length = 0;
-    active.length = 0;
+      const oldTarget = renderer.getRenderTarget();
+      const auto = renderer.autoClear;
+      const shadowUpdate = renderer.shadowMap.autoUpdate;
+      const shadowNeedsUpdate = renderer.shadowMap.needsUpdate;
+      const alpha = renderer.getClearAlpha();
+      renderer.getClearColor(clear);
+      const background = scene.background;
+      const override = scene.overrideMaterial;
+      changed.length = 0;
+      active.length = 0;
 
-    try {
+      try {
+        renderer.copyFramebufferToTexture(origin, frame);
+        renderer.shadowMap.autoUpdate = false;
+        renderer.shadowMap.needsUpdate = false;
+        scene.background = null;
+        scene.traverseVisible(function (obj) {
+          if (!obj.material) return;
+          const materials = Array.isArray(obj.material) ? obj.material : [obj.material];
+          if (!obj.isMesh || materials.some(function (m) { return m.transparent || m.depthWrite === false; })) {
+            changed.push({ obj: obj, visible: obj.visible });
+            obj.visible = false;
+            return;
+          }
+          if (obj.frustumCulled && !frustum.intersectsObject(obj)) return;
+          let h = history.get(obj);
+          if (!h) {
+            h = { previous: new THREE.Matrix4(), current: new THREE.Matrix4(), serial: -1 };
+            history.set(obj, h);
+          }
+          h.current.multiplyMatrices(vp, obj.matrixWorld);
+          if (h.serial !== serial - 1 || dt >= 0.1 || dt <= 0.001) h.previous.copy(h.current);
+          const callback = obj.onBeforeRender;
+          changed.push({ obj: obj, callback: callback });
+          active.push(h);
+          obj.onBeforeRender = function (r, s, c, geometry, material, group) {
+            const original = materials[group && group.materialIndex != null ? group.materialIndex : 0] || materials[0];
+            const u = velocity.uniforms;
+            u.uPrev.value.copy(h.previous);
+            u.uAlphaTest.value = original.alphaTest || 0;
+            u.uUseMap.value = !!(original.map && original.alphaTest);
+            u.uUseAlphaMap.value = !!(original.alphaMap && original.alphaTest);
+            u.uMap.value = original.map || null;
+            u.uAlphaMap.value = original.alphaMap || null;
+            velocity.uniformsNeedUpdate = true;
+          };
+        });
+        scene.overrideMaterial = velocity;
+        renderer.setRenderTarget(target);
+        renderer.setClearColor(0x000000, 0);
+        renderer.autoClear = true;
+        renderer.render(scene, camera);
+        for (const h of active) {
+          h.previous.copy(h.current);
+          h.serial = serial;
+        }
+      } finally {
+        scene.overrideMaterial = override;
+        scene.background = background;
+        for (const item of changed) {
+          if ('callback' in item) item.obj.onBeforeRender = item.callback;
+          else item.obj.visible = item.visible;
+        }
+        renderer.setRenderTarget(oldTarget);
+        renderer.setClearColor(clear, alpha);
+        renderer.autoClear = auto;
+        renderer.shadowMap.autoUpdate = shadowUpdate;
+        renderer.shadowMap.needsUpdate = shadowNeedsUpdate;
+      }
+    } else {
+      // Hız geçişi atlanan kare: güncel kareyi kopyala, önceki hız dokusuyla bileş.
       renderer.copyFramebufferToTexture(origin, frame);
-      renderer.shadowMap.autoUpdate = false;
-      renderer.shadowMap.needsUpdate = false;
-      scene.background = null;
-      scene.traverseVisible(function (obj) {
-        if (!obj.material) return;
-        const materials = Array.isArray(obj.material) ? obj.material : [obj.material];
-        if (!obj.isMesh || materials.some(function (m) { return m.transparent || m.depthWrite === false; })) {
-          changed.push({ obj: obj, visible: obj.visible });
-          obj.visible = false;
-          return;
-        }
-        if (obj.frustumCulled && !frustum.intersectsObject(obj)) return;
-        let h = history.get(obj);
-        if (!h) {
-          h = { previous: new THREE.Matrix4(), current: new THREE.Matrix4(), serial: -1 };
-          history.set(obj, h);
-        }
-        h.current.multiplyMatrices(vp, obj.matrixWorld);
-        if (h.serial !== serial - 1 || dt >= 0.1 || dt <= 0.001) h.previous.copy(h.current);
-        const callback = obj.onBeforeRender;
-        changed.push({ obj: obj, callback: callback });
-        active.push(h);
-        obj.onBeforeRender = function (r, s, c, geometry, material, group) {
-          const original = materials[group && group.materialIndex != null ? group.materialIndex : 0] || materials[0];
-          const u = velocity.uniforms;
-          u.uPrev.value.copy(h.previous);
-          u.uAlphaTest.value = original.alphaTest || 0;
-          u.uUseMap.value = !!(original.map && original.alphaTest);
-          u.uUseAlphaMap.value = !!(original.alphaMap && original.alphaTest);
-          u.uMap.value = original.map || null;
-          u.uAlphaMap.value = original.alphaMap || null;
-          velocity.uniformsNeedUpdate = true;
-        };
-      });
-      scene.overrideMaterial = velocity;
-      renderer.setRenderTarget(target);
-      renderer.setClearColor(0x000000, 0);
-      renderer.autoClear = true;
-      renderer.render(scene, camera);
-      for (const h of active) {
-        h.previous.copy(h.current);
-        h.serial = serial;
-      }
-    } finally {
-      scene.overrideMaterial = override;
-      scene.background = background;
-      for (const item of changed) {
-        if ('callback' in item) item.obj.onBeforeRender = item.callback;
-        else item.obj.visible = item.visible;
-      }
-      renderer.setRenderTarget(oldTarget);
-      renderer.setClearColor(clear, alpha);
-      renderer.autoClear = auto;
-      renderer.shadowMap.autoUpdate = shadowUpdate;
-      renderer.shadowMap.needsUpdate = shadowNeedsUpdate;
     }
 
     composite.uniforms.tFrame.value = frame;
     composite.uniforms.tVelocity.value = target.texture;
     composite.uniforms.uTexel.value.set(1 / size.x, 1 / size.y);
+    composite.uniforms.uTaps.value = Math.max(2, Math.min(12, settings.taps | 0));
+    const auto = renderer.autoClear;
     renderer.autoClear = false;
     try { renderer.render(quad, screenCamera); }
     finally { renderer.autoClear = auto; }

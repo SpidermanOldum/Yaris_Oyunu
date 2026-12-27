@@ -361,7 +361,7 @@
     const reflectionMaterials = [paint, carbon, glass, chrome, rimMat];
     reflect = function (renderer, scene) {
       if (!rt) {
-        rt = new THREE.WebGLCubeRenderTarget(isPlayer ? 512 : 256, { type: THREE.HalfFloatType });
+        rt = new THREE.WebGLCubeRenderTarget(isPlayer ? (NR.cubeSizeP || 512) : (NR.cubeSizeAI || 256), { type: THREE.HalfFloatType });
         cube = new THREE.CubeCamera(0.3, 5000, rt);
         cube.position.y = 1.0;
         group.add(cube);
@@ -381,8 +381,8 @@
           renderer.clear();
           renderer.render(scene, cube.children[face]);
           face = (face + 1) % 6;
-          // PMREM küçültmesi her turda değil, iki turda bir yenilenir; yansıma farkı seçilmez.
-          if (face === 0 && (cycle++ & 1) === 0) rt.texture.needsPMREMUpdate = true;
+          // PMREM küçültmesi her turda değil, belirli aralıkla yenilenir; yansıma farkı seçilmez.
+          if (face === 0 && (cycle++ % (NR.pmremEvery || 2)) === 0) rt.texture.needsPMREMUpdate = true;
         }
       } finally {
         renderer.setRenderTarget(oldTarget);

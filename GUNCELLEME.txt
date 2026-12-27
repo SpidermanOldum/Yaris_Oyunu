@@ -28,7 +28,7 @@ araç üretimi ve yarış sonucu testleri geçti. Chrome üzerinde üç haritan�
 sabit kamera önizlemeleri ve oyun menüsü görüntülendi. Tam yarış boyunca
 görsel kalite ve gerçek donanımdaki kare hızı ölçülmedi.
 
-v1.1 — Mobil kontroller ve optimizasyon
+v1.2 — Mobil hız iyileştirmesi (v1.1: mobil kontroller ve optimizasyon)
 Dokunmatik cihazlarda (telefon/tablet) ekranda ◀ ▶ direksiyon, GAZ, FREN,
 DRİFT, NİTRO düğmeleri ile kamera, yola dön, tam ekran ve duraklat
 düğmeleri görünür. Çok parmaklı kullanım desteklenir. Telefon dikey
@@ -40,3 +40,16 @@ duman adımları), sabit sahne matrisleri dondurulur, HUD önbelleklenir.
 Masaüstünde grafik ayarları varsayılan olarak değişmez.
 Kontrol: menü sağ altta "v1.1 MOBİL" yazısı; tarayıcı konsolunda
 "NİTRO ROTASI v1.1-mobil" satırı.
+v1.2 mobil hız ayarları: telefonda güneş ışını 48 yerine 20 örnekle (aynı parlaklık),
+hareket bulanıklığı 12 yerine 6 örnekle, yansıma küpü 512 yerine 256, gölge haritası
+1024, doku anizotropisi 4 ile hesaplanır; kalite kademesi 4'e çıkarıldı (en düşükte
+iç çözünürlük 0.75). Masaüstünde tüm değerler öncekiyle aynıdır.
+
+v1.3 — Menüde grafik modu seçimi
+Menüde GRAFİK satırı: TELEFON MODU (hızlı, optimize) ve BİLGİSAYAR MODU
+(tam kalite). Varsayılan: telefonda TELEFON MODU, bilgisayarda BİLGİSAYAR MODU.
+BİLGİSAYAR MODU: iç çözünürlük 2x'e kadar, gölge haritası 2048 her karede,
+araç yansıması 512, güneş ışını 48, hareket bulanıklığı 12 örnek, doku
+anizotropisi 16. TELEFON MODU: bunların azaltılmış hali (v1.2 değerleri).
+Seçim anında uygulanır ve tarayıcıda kaydedilir; yavaş cihazda kalite
+kademesi yine otomatik düşer.

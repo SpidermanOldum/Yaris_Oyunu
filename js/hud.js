@@ -424,13 +424,18 @@
       this.el.btnMute.setAttribute('aria-label', m ? 'Sesi aç' : 'Sesi kapat');
     }
 
-    setMenuSelection(difficulty, laps) {
+    setMenuSelection(difficulty, laps, mode) {
       document.querySelectorAll('[data-diff]').forEach(function (b) {
         b.classList.toggle('active', b.getAttribute('data-diff') === difficulty);
       });
       document.querySelectorAll('[data-laps]').forEach(function (b) {
         b.classList.toggle('active', Number(b.getAttribute('data-laps')) === laps);
       });
+      if (mode) {
+        document.querySelectorAll('[data-mode]').forEach(function (b) {
+          b.classList.toggle('active', b.getAttribute('data-mode') === mode);
+        });
+      }
     }
 
     renderRecords(records, difficulty) {

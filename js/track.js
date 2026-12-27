@@ -210,7 +210,8 @@
 
       const sun = new THREE.DirectionalLight(city ? 0xffe1bc : terrain ? 0xffda9e : 0xffcf9e, 2.9);
       sun.castShadow = true;
-      sun.shadow.mapSize.set(2048, 2048);
+      const shadowRes = NR.shadowSize || 2048;
+      sun.shadow.mapSize.set(shadowRes, shadowRes);
       const d = 62;
       sun.shadow.camera.left = -d;
       sun.shadow.camera.right = d;
