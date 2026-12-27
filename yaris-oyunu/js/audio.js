@@ -1,0 +1,242 @@
+/* NİTRO ROTASI — WebAudio ile sentezlenen motor, lastik ve arayüz sesleri */
+(function () {
+  'use strict';
+  const U = NR.U;
+
+  class AudioEngine {
+    constructor() {
+      this.ctx = null;
+      this.ready = false;
+      this.muted = false;
+      this.volume = 0.5;
+      this.lastGear = 1;
+      this.gearBounds = [0, 45, 85, 125, 170, 225, 360];
+    }
+
+    _makeNoise(ctx, seconds) {
+      const len = Math.floor(ctx.sampleRate * seconds);
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      return buf;
+    }
+
+    init() {
+      if (this.ctx) return;
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      try {
+        const ctx = new AC();
+        this.ctx = ctx;
+        this.master = ctx.createGain();
+        this.master.gain.value = this.muted ? 0 : this.volume;
+        this.master.connect(ctx.destination);
+
+        const noiseBuf = this._makeNoise(ctx, 2);
+        this.noiseBuf = noiseBuf;
+
+        // Motor: iki testere + bir kare alt oktav, alçak geçiren filtre
+        this.engFilter = ctx.createBiquadFilter();
+        this.engFilter.type = 'lowpass';
+        this.engFilter.frequency.value = 520;
+        this.engFilter.Q.value = 1.1;
+        this.engGain = ctx.createGain();
+        this.engGain.gain.value = 0;
+        this.engFilter.connect(this.engGain);
+        this.engGain.connect(this.master);
+
+        const o1 = ctx.createOscillator(); o1.type = 'sawtooth'; o1.frequency.value = 58;
+        const o2 = ctx.createOscillator(); o2.type = 'square'; o2.frequency.value = 29;
+        const o3 = ctx.createOscillator(); o3.type = 'sawtooth'; o3.frequency.value = 60; o3.detune.value = 12;
+        const g1 = ctx.createGain(); g1.gain.value = 0.5;
+        const g2 = ctx.createGain(); g2.gain.value = 0.22;
+        const g3 = ctx.createGain(); g3.gain.value = 0.3;
+        o1.connect(g1); g1.connect(this.engFilter);
+        o2.connect(g2); g2.connect(this.engFilter);
+        o3.connect(g3); g3.connect(this.engFilter);
+        o1.start(); o2.start(); o3.start();
+        this.engOscs = [o1, o2, o3];
+
+        // Rüzgâr
+        const windSrc = ctx.createBufferSource(); windSrc.buffer = noiseBuf; windSrc.loop = true;
+        this.windFilter = ctx.createBiquadFilter();
+        this.windFilter.type = 'bandpass'; this.windFilter.frequency.value = 650; this.windFilter.Q.value = 0.6;
+        this.windGain = ctx.createGain(); this.windGain.gain.value = 0;
+        windSrc.connect(this.windFilter); this.windFilter.connect(this.windGain); this.windGain.connect(this.master);
+        windSrc.start();
+
+        // Lastik cıyaklaması
+        const sqSrc = ctx.createBufferSource(); sqSrc.buffer = noiseBuf; sqSrc.loop = true;
+        const sqFilter = ctx.createBiquadFilter();
+        sqFilter.type = 'bandpass'; sqFilter.frequency.value = 2100; sqFilter.Q.value = 5.5;
+        this.sqGain = ctx.createGain(); this.sqGain.gain.value = 0;
+        sqSrc.connect(sqFilter); sqFilter.connect(this.sqGain); this.sqGain.connect(this.master);
+        sqSrc.start();
+
+        // Nitro tıslaması
+        const nsSrc = ctx.createBufferSource(); nsSrc.buffer = noiseBuf; nsSrc.loop = true;
+        const nsFilter = ctx.createBiquadFilter();
+        nsFilter.type = 'highpass'; nsFilter.frequency.value = 2600;
+        this.nitroGain = ctx.createGain(); this.nitroGain.gain.value = 0;
+        nsSrc.connect(nsFilter); nsFilter.connect(this.nitroGain); this.nitroGain.connect(this.master);
+        nsSrc.start();
+
+        this.ready = true;
+      } catch (e) {
+        console.warn('Ses başlatılamadı:', e);
+        this.ready = false;
+      }
+    }
+
+    unlock() {
+      this.init();
+      if (this.ctx && this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(function () {});
+      }
+    }
+
+    setMuted(m) {
+      this.muted = !!m;
+      if (this.ready && this.master) {
+        this.master.gain.setTargetAtTime(this.muted ? 0 : this.volume, this.ctx.currentTime, 0.03);
+      }
+    }
+
+    setVolume(v) {
+      this.volume = v;
+      if (this.ready && this.master && !this.muted) {
+        this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.03);
+      }
+    }
+
+    // p: {speed, throttle, slip, boosting, active}
+    update(p) {
+      if (!this.ready) return;
+      const t = this.ctx.currentTime;
+      const speed = p.speed || 0;
+      const throttle = U.clamp(p.throttle || 0, 0, 1);
+      const kmh = Math.abs(speed) * 3.6;
+      let gear = 1;
+      for (let i = 1; i < this.gearBounds.length - 1; i++) {
+        if (kmh >= this.gearBounds[i]) gear = i + 1;
+      }
+      const lo = this.gearBounds[Math.min(gear, 6) - 1];
+      const hi = this.gearBounds[Math.min(gear, 6)];
+      const rpm = U.clamp((kmh - lo) / (hi - lo), 0, 1);
+      const active = !!p.active;
+      // Dururken gaz vermek de devri yükseltsin (kalkış öncesi heyecan)
+      const rev = active ? (Math.abs(speed) < 1 ? throttle * 0.72 : Math.max(0.16, rpm)) : 0;
+      const freq = 46 + rev * 128;
+
+      this.engOscs[0].frequency.setTargetAtTime(freq, t, 0.045);
+      this.engOscs[1].frequency.setTargetAtTime(freq * 0.5, t, 0.045);
+      this.engOscs[2].frequency.setTargetAtTime(freq * 1.008 + 1.2, t, 0.045);
+      this.engFilter.frequency.setTargetAtTime(360 + rev * 1500 + throttle * 650, t, 0.06);
+      const vol = active ? (0.032 + throttle * 0.05 + rev * 0.02) : 0;
+      this.engGain.gain.setTargetAtTime(vol, t, 0.09);
+
+      const sf = U.clamp(speed / 80, 0, 1);
+      this.windGain.gain.setTargetAtTime(active ? sf * sf * 0.17 : 0, t, 0.15);
+      this.windFilter.frequency.setTargetAtTime(500 + sf * 700, t, 0.15);
+
+      const slip = p.slip || 0;
+      const squeal = active ? U.clamp((slip - 1.6) / 6.5, 0, 1) * (0.045 + sf * 0.075) : 0;
+      this.sqGain.gain.setTargetAtTime(squeal, t, 0.07);
+      this.nitroGain.gain.setTargetAtTime(active && p.boosting ? 0.115 : 0, t, 0.07);
+
+      if (active && gear > this.lastGear && kmh > 10) {
+        this._tone(170, 0.07, 'triangle', 0.05, 0, 110);
+      }
+      this.lastGear = gear;
+    }
+
+    _tone(freq, dur, type, vol, when, slideTo) {
+      if (!this.ready) return;
+      const ctx = this.ctx, t = ctx.currentTime + (when || 0);
+      const o = ctx.createOscillator();
+      o.type = type || 'sine';
+      o.frequency.setValueAtTime(Math.max(20, freq), t);
+      if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), t + dur);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol || 0.15), t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g); g.connect(this.master);
+      o.start(t); o.stop(t + dur + 0.05);
+    }
+
+    _noise(dur, vol, type, freq, q, slideTo) {
+      if (!this.ready) return;
+      const ctx = this.ctx, t = ctx.currentTime;
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuf;
+      const f = ctx.createBiquadFilter();
+      f.type = type || 'lowpass';
+      f.frequency.setValueAtTime(freq || 800, t);
+      if (slideTo) f.frequency.exponentialRampToValueAtTime(Math.max(40, slideTo), t + dur);
+      f.Q.value = q || 1;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(Math.max(0.0002, vol || 0.15), t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      src.connect(f); f.connect(g); g.connect(this.master);
+      src.start(t, Math.random() * 1.2); src.stop(t + dur + 0.05);
+    }
+
+    beepCount() {
+      this._tone(440, 0.16, 'triangle', 0.2, 0);
+      this._tone(880, 0.16, 'sine', 0.07, 0);
+    }
+
+    beepGo() {
+      this._tone(880, 0.5, 'triangle', 0.24, 0);
+      this._tone(1320, 0.5, 'sine', 0.1, 0);
+      this._noise(0.35, 0.06, 'bandpass', 1400, 1.5);
+    }
+
+    click() { this._tone(620, 0.05, 'sine', 0.08, 0); }
+
+    lapChime() {
+      this._tone(880, 0.11, 'sine', 0.17, 0);
+      this._tone(1174.66, 0.2, 'sine', 0.16, 0.095);
+    }
+
+    bestLap() {
+      this._tone(1046.5, 0.1, 'triangle', 0.16, 0);
+      this._tone(1318.5, 0.1, 'triangle', 0.16, 0.09);
+      this._tone(1568, 0.26, 'triangle', 0.18, 0.18);
+    }
+
+    finalLap() {
+      this._tone(659.25, 0.12, 'square', 0.07, 0);
+      this._tone(659.25, 0.12, 'square', 0.07, 0.17);
+      this._tone(880, 0.3, 'square', 0.08, 0.34);
+    }
+
+    crash(intensity) {
+      const i = U.clamp(intensity || 5, 1, 30);
+      this._noise(0.28, U.clamp(0.07 + i * 0.012, 0.08, 0.3), 'lowpass', 520, 0.8, 140);
+      this._tone(88, 0.3, 'sine', U.clamp(0.1 + i * 0.01, 0.12, 0.32), 0, 36);
+    }
+
+    bump() {
+      this._noise(0.16, 0.13, 'lowpass', 420, 1.0, 160);
+      this._tone(95, 0.16, 'sine', 0.12, 0, 55);
+    }
+
+    boostStart() {
+      this._noise(0.55, 0.14, 'bandpass', 500, 1.2, 3600);
+    }
+
+    fanfare(win) {
+      const base = win ? [523.25, 659.25, 783.99, 1046.5] : [440, 523.25, 659.25, 880];
+      for (let i = 0; i < base.length; i++) {
+        this._tone(base[i], 0.3, 'triangle', 0.17, i * 0.13);
+        this._tone(base[i] * 2, 0.22, 'sine', 0.06, i * 0.13);
+      }
+      this._tone(base[0] / 2, 0.8, 'sine', 0.12, 0.5);
+      this._tone(base[3], 0.9, 'triangle', 0.14, 0.52);
+    }
+  }
+
+  NR.AudioEngine = AudioEngine;
+})();
