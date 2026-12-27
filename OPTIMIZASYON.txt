@@ -1,0 +1,23 @@
+NİTRO ROTASI — Optimizasyonlar
+
+Başlatma
+ZIP dosyasını çıkarıp yaris-oyunu/index.html dosyasını WebGL destekli tarayıcıda açın.
+
+Yapılan değişiklikler
+- Frustum culling: sabit instance kümeleri 90 m hücrelere ayrılır. Three.js hücre sınırlarını kullanarak görünmeyen kümeleri eler.
+- Occlusion culling: tribün arka duvarlarının tamamen örttüğü, gölge atmayan sabit kümeler çizimden çıkarılır. Kontrol muhafazakârdır.
+- Draw call batching: araç gövdesi ve jantlardaki uygun sabit parçalar malzemeye göre birleştirilir.
+- LOD: rakip araçlarda ayrıntılı model, düşük poligonlu model ve sekiz yönlü billboard kullanılır. Oyuncu aracı ayrıntılı kalır.
+- Billboard atlasları prosedürel olarak üretilir.
+- Light baking: sabit tribün yüzeylerinde ortam ve güneş ışığı köşe renklerine işlenir.
+- Object pooling: parçacıklar boş yuva listesiyle yeniden kullanılır ve yalnızca etkin parçacıklar güncellenir.
+- Mesh quantization: uygun birleştirilmiş araç geometrilerinde konumlar 16 bit, normaller 16 bit olarak saklanır. Özel shader kullanan malzemeler korunur.
+- Procedural generation: mevcut tohumlu üretim korunur. Çim yerleşimindeki yol sorguları hücre diziniyle hızlandırılır.
+- Yansımalar dört karede bir güncellenir. Gölge haritası 1024 çözünürlükte ve iki karede bir güncellenir.
+
+Ayarlar
+js/optimization.js içindeki options nesnesi hücre boyutunu, örtülme kontrolünü, tribün ışık işlemesini ve LOD mesafelerini belirler. Işık işleme ve hücre boyutu sahne kurulurken uygulanır.
+js/motionblur.js içindeki settings nesnesi hareket bulanıklığını kontrol eder.
+
+Doğrulama
+JavaScript sözdizimi ve Three.js ile yerel sahne birleştirme, ışık işleme, hücre bölme ve LOD geçiş testleri kontrol edildi. Gerçek tarayıcıda görüntü ve FPS ölçümü tamamlanmadı. Görsel sonuç ve performans kazancı donanıma bağlıdır.

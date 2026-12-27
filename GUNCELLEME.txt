@@ -1,0 +1,29 @@
+NİTRO ROTASI — Çevre ve görüntü güncellemesi
+
+Başlatma
+ZIP dosyasını çıkarın. yaris-oyunu/index.html dosyasını WebGL destekleyen
+bir tarayıcıda açın. Menüden haritayı ve aracı seçin.
+
+Şehir Merkezi
+1,68 km şehir rotası. Cephelerde pencere çerçeveleri, kat detayları,
+dükkan tabelaları, tenteler, ağaçlar ve sokak mobilyaları bulunur.
+Kaldırımlarda taş dokusu ve yolda normal/roughness haritaları kullanılır.
+
+Kayalık Vadi
+2,07 km yükseltili rota. Yol çevresinde katmanlı kayalar, çalılar ve
+ot kümeleri bulunur. Yol üzerinde prosedürel tekerlek izleri vardır.
+
+Gün Batımı Pisti
+1,40 km pist. Tel çitler, lastik yığınları, ışık kuleleri ve tribün
+oturma alanları detaylandırıldı.
+
+Görüntü
+Şehir dışındaki uzak dağ sırtları yeni yükseklik yüzeyleriyle üretildi.
+Gökyüzünde prosedürel bulutlar kullanılır. Geometri ve dokular yerel olarak
+üretilir. Görüntü kalitesi donanıma, tarayıcıya ve ekran çözünürlüğüne bağlıdır.
+
+Doğrulama
+JavaScript sözdizimi, üç haritanın üretimi, arazi-yol kesişmesi, araç LOD,
+araç üretimi ve yarış sonucu testleri geçti. Chrome üzerinde üç haritanın
+sabit kamera önizlemeleri ve oyun menüsü görüntülendi. Tam yarış boyunca
+görsel kalite ve gerçek donanımdaki kare hızı ölçülmedi.
