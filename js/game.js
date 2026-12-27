@@ -4,17 +4,18 @@
   const U = NR.U;
   const CFG = NR.CFG;
   const P = CFG.physics;
-  const GEAR_BOUNDS = [0, 45, 85, 125, 170, 225, 360];
   // Kalite seviyeleri: [dokunmatik, masaüstü]. 0 = tam görünüm; düşük seviyeler yalnızca
   // çözünürlük/güncelleme sıklığını azaltır, sahnenin görünümü değişmez.
   // dpr: piksel oranı sınırı, shadow/reflect/ai: kaç karede bir güncelleneceği (ai 0 = hiç),
   // smoke: duman ışın adımı, blur/mbSkip: hareket bulanıklığı örnek/hız, rays: güneş ışını örneği, mb: bulanıklık açık.
   // Telefon modu: bulanıklık ve AI yansımaları kapalı, düşük çözünürlük/gölge/yansıma sıklığı.
+  // bloom: parlak bölgelerde ışık taşması (yalnızca bilgisayar modu, üst iki kalite kademesi).
+  // bloom: parlak bölgelerde ışık taşması, grade: sinematik renk düzenleme (yalnızca bilgisayar modu).
   const QUALITY = [
-    { dpr: [1, 2], shadow: [4, 1], reflect: [6, 1], ai: [0, 6], smoke: [8, 14], blur: [6, 12], mbSkip: [1, 1], rays: [12, 48], mb: [0, 1] },
-    { dpr: [0.85, 1.5], shadow: [5, 2], reflect: [8, 2], ai: [0, 12], smoke: [6, 11], blur: [5, 10], mbSkip: [1, 1], rays: [10, 40], mb: [0, 1] },
-    { dpr: [0.72, 1], shadow: [6, 2], reflect: [10, 3], ai: [0, 12], smoke: [5, 9], blur: [4, 8], mbSkip: [2, 1], rays: [8, 32], mb: [0, 1] },
-    { dpr: [0.6, 1], shadow: [8, 3], reflect: [14, 4], ai: [0, 18], smoke: [4, 6], blur: [3, 6], mbSkip: [2, 2], rays: [6, 24], mb: [0, 1] }
+    { dpr: [1, 2], shadow: [4, 1], reflect: [6, 1], ai: [0, 6], smoke: [8, 14], blur: [6, 12], mbSkip: [1, 1], rays: [12, 48], mb: [0, 1], bloom: [0, 1], grade: [0, 1] },
+    { dpr: [0.85, 1.5], shadow: [5, 2], reflect: [8, 2], ai: [0, 12], smoke: [6, 11], blur: [5, 10], mbSkip: [1, 1], rays: [10, 40], mb: [0, 1], bloom: [0, 1], grade: [0, 1] },
+    { dpr: [0.72, 1], shadow: [6, 2], reflect: [10, 3], ai: [0, 12], smoke: [5, 9], blur: [4, 8], mbSkip: [2, 1], rays: [8, 32], mb: [0, 1], bloom: [0, 0], grade: [0, 1] },
+    { dpr: [0.6, 1], shadow: [8, 3], reflect: [14, 4], ai: [0, 18], smoke: [4, 6], blur: [3, 6], mbSkip: [2, 2], rays: [6, 24], mb: [0, 1], bloom: [0, 0], grade: [0, 1] }
   ];
 
   function _cmpStandings(a, b) {
@@ -28,7 +29,8 @@
     constructor(canvas) {
       this.canvas = canvas;
       this._isTouch = NR.isTouchDevice();
-      this.settings = { difficulty: 'normal', laps: CFG.track.defaultLaps, muted: false, map: 'circuit', car: 'hyper', mode: null };
+      this.settings = { difficulty: 'normal', laps: CFG.track.defaultLaps, muted: false, map: 'circuit', car: 'hyper', mode: null, playMode: 'race', open: null, timeOfDay: 'cycle', weather: 'auto' };
+      this._ensureOpenProgress();
       this.records = {
         easy: { bestLap: null, bestRace: null, wins: 0, races: 0 },
         normal: { bestLap: null, bestRace: null, wins: 0, races: 0 },
@@ -36,6 +38,8 @@
       };
       this.recordsByMap = { circuit: this.records };
       this._loadSave();
+      this._ensureOpenProgress();
+      if (this.settings.playMode !== 'open') this.settings.playMode = 'race';
       if (this.settings.mode !== 'mobile' && this.settings.mode !== 'pc') {
         this.settings.mode = this._isTouch ? 'mobile' : 'pc';
       }
@@ -79,6 +83,9 @@
       // Durum
       this.state = 'MENU';
       this.prevState = null;
+      this._open = false;
+      this.openWorld = null;
+      this._openWorldCar = null;
       this.raceTime = 0;
       this.totalLaps = this.settings.laps;
       this.raceDistance = this.totalLaps * this.track.L;
@@ -131,6 +138,7 @@
       this.camFov = 46;
       this._snapMenuCamera();
       this._bindEvents();
+      this.environment = new NR.Environment(this);
       this._loop = this._loop.bind(this);
     }
 
@@ -144,9 +152,13 @@
           if (CFG.difficulties[data.settings.difficulty]) this.settings.difficulty = data.settings.difficulty;
           if (CFG.track.lapsOptions.indexOf(Number(data.settings.laps)) >= 0) this.settings.laps = Number(data.settings.laps);
           this.settings.muted = !!data.settings.muted;
+          if (['cycle','6','12','17','23'].includes(data.settings.timeOfDay)) this.settings.timeOfDay = data.settings.timeOfDay;
+          if (['auto','clear','rain','storm','snow'].includes(data.settings.weather)) this.settings.weather = data.settings.weather;
           if (Object.prototype.hasOwnProperty.call(NR.maps, data.settings.map)) this.settings.map = data.settings.map;
           if (NR.fleet.some(function (c) { return c.id === data.settings.car; })) this.settings.car = data.settings.car;
           if (data.settings.mode === 'mobile' || data.settings.mode === 'pc') this.settings.mode = data.settings.mode;
+          if (data.settings.playMode === 'race' || data.settings.playMode === 'open') this.settings.playMode = data.settings.playMode;
+          if (data.settings.open && typeof data.settings.open === 'object') this.settings.open = data.settings.open;
         }
         if (data && data.recordsByMap) {
           for (const id of Object.keys(NR.maps)) if (data.recordsByMap[id]) this.recordsByMap[id] = data.recordsByMap[id];
@@ -171,6 +183,19 @@
       } catch (e) { /* depolama kapalıysa sessizce geç */ }
     }
 
+    // Açık dünya ilerlemesini (yıldızlar, hız tuzağı rekorları, sprint süreleri) doğrular.
+    _ensureOpenProgress() {
+      const o = (this.settings.open && typeof this.settings.open === 'object') ? this.settings.open : null;
+      const meta = NR.OpenWorld.META;
+      const stars = [];
+      for (let i = 0; i < meta.stars; i++) stars.push(!!(o && o.stars && o.stars[i]));
+      const traps = {}, sprints = {};
+      if (o && o.traps) for (const k of Object.keys(o.traps)) { const v = Number(o.traps[k]); if (isFinite(v) && v > 0) traps[k] = Math.round(v); }
+      if (o && o.sprints) for (const k of Object.keys(o.sprints)) { const v = Number(o.sprints[k]); if (isFinite(v) && v > 0) sprints[k] = v; }
+      this.settings.open = { stars: stars, traps: traps, sprints: sprints };
+      return this.settings.open;
+    }
+
     _updateMapInfo() {
       const el = document.getElementById('map-info');
       if (!el) return;
@@ -191,14 +216,18 @@
 
     _releaseScene() {
       this.sceneOptimization.restore();
-      for (const car of this.cars) if (car.visual.reflect && car.visual.reflect.dispose) car.visual.reflect.dispose();
+      for (const car of this.cars) if (car.visual && car.visual.reflect && car.visual.reflect.dispose) car.visual.reflect.dispose();
       const geometries = new Set(), materials = new Set(), textures = new Set();
       this.scene.traverse(function (obj) {
-        if (obj.geometry) geometries.add(obj.geometry);
-        if (obj.material) for (const m of (Array.isArray(obj.material) ? obj.material : [obj.material])) materials.add(m);
+        if (obj.userData.fx) return;
+        // GLB şablonları (geometri/malzeme) sahneler arasında paylaşılır; burada atılmaz.
+        if (obj.geometry && !obj.geometry.userData.shared) geometries.add(obj.geometry);
+        if (obj.material) for (const m of (Array.isArray(obj.material) ? obj.material : [obj.material])) if (!m.userData.shared) materials.add(m);
       });
       for (const m of materials) {
         for (const v of Object.values(m)) if (v && v.isTexture && v.userData.worldOwned) textures.add(v);
+        // ShaderMaterial doku üniteleri (parçacık, yol POM) materials.uniforms içinde tutulur.
+        if (m.uniforms) for (const u of Object.values(m.uniforms)) if (u && u.value && u.value.isTexture && u.value.userData.worldOwned) textures.add(u.value);
         m.dispose();
       }
       for (const g of geometries) g.dispose();
@@ -206,8 +235,121 @@
     }
 
     _changeWorld() {
+      this._restoreTrackWorld();
+      this._updateMapInfo();
+      this.resetGrid();
+      this._snapMenuCamera();
+      this._applyMenuMode();
+      this._save();
+    }
+
+    /* ================= Oyun modu: yarış / açık dünya ================= */
+    // Menüde seçilen moda göre satırları, bilgi metnini, kayıtları ve başlat düğmesini günceller.
+    _applyMenuMode() {
+      const open = this.settings.playMode === 'open';
+      document.body.classList.toggle('menu-open', open);
+      this.hud.setMenuSelection(this.settings.difficulty, this.settings.laps, this.settings.mode, this.settings.playMode);
+      const lbl = document.getElementById('btn-start-label');
+      if (lbl) lbl.textContent = open ? 'AÇIK DÜNYAYA GİR' : 'YARIŞA BAŞLA';
+      if (open) {
+        const info = document.getElementById('map-info');
+        if (info) info.textContent = 'Açık dünya · 1800 m × 1800 m · şehir, dağ yolu, göl, ralli, havaalanı · yıldız topla, hız tuzağı rekoru kır, sprint at';
+        this.hud.renderOpenRecords(this.settings.open, NR.OpenWorld.META);
+      } else {
+        this._updateMapInfo();
+        this.hud.renderRecords(this.records, this.settings.difficulty);
+      }
+      this._needsRender = true;
+    }
+
+    startSelected() {
+      if (this.settings.playMode === 'open') this.startOpenWorld();
+      else this.startRace();
+    }
+
+    startOpenWorld() {
+      this.audio.unlock(); this.audio.click();
+      if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+      this._releaseTouch();
+      if (this._open && this.openWorld && this._openWorldCar === this.settings.car) {
+        this._enterOpenWorld();
+        return;
+      }
+      const self = this;
+      this.worldBusy = true;
+      this.hud.setLoading(true, 'Açık dünya hazırlanıyor…');
+      requestAnimationFrame(function () { setTimeout(function () {
+        try {
+          self._buildOpenWorld();
+          self._enterOpenWorld();
+        } catch (e) {
+          console.error(e);
+          self.hud.showMessage('AÇIK DÜNYA YÜKLENEMEDİ', String((e && e.message) || e), 4000);
+        } finally {
+          self.worldBusy = false;
+          self.hud.setLoading(false);
+        }
+      }, 30); });
+    }
+
+    _buildOpenWorld() {
       this._releaseScene();
       NR.resetWorldDetailCache();
+      this.scene = new THREE.Scene();
+      this._open = true;
+      this.track = null;
+      this.openWorld = new NR.OpenWorld(this.scene, this.renderer, this);
+      this.sceneOptimization = { restore: function () {}, update: function () {} };
+      this.effects = new NR.Effects(this.scene);
+      this.cars = [];
+      this._buildCars();
+      this._openWorldCar = this.settings.car;
+      this.hud.mapStatic = { open: this.openWorld.minimap };
+      this.hud.setOpenMode(true);
+      this.reflectionFrame = 0;
+      this._aiReflectCursor = 0;
+      this._aiEnvReady = false;
+      this._shadowFrame = -1;
+      this._applySky();
+      this.environment = new NR.Environment(this);
+      this._needsRender = true;
+    }
+
+    _enterOpenWorld() {
+      const w = this.openWorld, p = this.player;
+      w.resetPlayer(p, this);
+      NR.VehiclePhysics.reset(p);
+      this.state = 'RACING';
+      this.raceTime = 0;
+      this.finishDelay = 0; this.finishCamTime = 0; this.resultsShown = false; this.finishPosition = 0;
+      this.wrongWay = 0; this.shake = 0;
+      this.cameraModeIndex = 0;
+      this.cdHideTimer = 0; this.countdown = 0; this.lastCountShown = null;
+      this.hud.setScreen('none');
+      this.hud.hideMessage();
+      this.hud.setWrongWay(false);
+      this.hud.setCountdown(null);
+      this.hud.setNitro(true);
+      this.hud.buildMinimapBg();
+      this.audio.lastGear = 1;
+      this.camYaw = p.yaw;
+      this._applyVisual(p, 0.016, true);
+      this._snapCamera();
+      this._shadowFrame = -1;
+      this._aiReflectCursor = 0;
+      this._needsRender = true;
+      this._updateOpenHud();
+      this.hud.drawMinimap(w.trafficDots(), p);
+      this.lastTime = performance.now();
+    }
+
+    // Açık dünyadan çıkıp yarış dünyasını (pist + rakipler + menü sahnesi) yeniden kurar.
+    _restoreTrackWorld() {
+      this._releaseScene();
+      NR.resetWorldDetailCache();
+      this.openWorld = null;
+      this._open = false;
+      this._openWorldCar = null;
       this.scene = new THREE.Scene();
       this.track = new NR.Track(this.scene, this.renderer, NR.mapConfig(this.settings.map));
       this.sceneOptimization = NR.optimizeTrack(this.track);
@@ -215,30 +357,21 @@
       this.cars = []; this._buildCars();
       this._selectRecords();
       this.hud.mapStatic = { track: this.track };
+      this.hud.setOpenMode(false);
       this.hud.buildMinimapBg();
-      this._updateMapInfo();
-      this.resetGrid();
       this.reflectionFrame = 0;
       this._shadowFrame = -1;
       this._aiReflectCursor = 0;
       this._aiEnvReady = false;
+      this._applySky();
+      this.environment = new NR.Environment(this);
       this._needsRender = true;
-      this._snapMenuCamera();
-      this.hud.renderRecords(this.records, this.settings.difficulty);
-      this._save();
     }
 
     _changeCar() {
       const car = this.player, old = car.visual;
-      if (old.reflect && old.reflect.dispose) old.reflect.dispose();
       this.scene.remove(old.group);
-      const geometry = new Set(), material = new Set();
-      old.group.traverse(function (o) {
-        if (o.geometry) geometry.add(o.geometry);
-        if (o.material) for (const m of (Array.isArray(o.material) ? o.material : [o.material])) material.add(m);
-      });
-      for (const g of geometry) g.dispose();
-      for (const m of material) m.dispose();
+      this._disposeVisual(old);
       const def = NR.fleet.find(c => c.id === this.settings.car) || NR.fleet[0];
       car.def = Object.assign({}, def, { name: 'SEN' });
       car.colorHex = def.color; car.colorCss = U.hexToCss(def.color);
@@ -246,12 +379,75 @@
       NR.optimizeCar(car.visual, car.def, true);
       this.scene.add(car.visual.group);
       car._tailState = 0;
+      NR.VehiclePhysics.reset(car);
       this._applyVisual(car, 0, true);
+      if (this.environment) this.environment.registerCars();
       this.reflectionFrame = 0;
       this._shadowFrame = -1;
       this._aiReflectCursor = 0;
       this._needsRender = true;
       this._save();
+    }
+
+    /* ================= Harici varlıklar (HDRI + GLB) ================= */
+    _disposeVisual(v) {
+      if (!v) return;
+      if (v.reflect && v.reflect.dispose) v.reflect.dispose();
+      if (v.ownedMats) for (const m of v.ownedMats) if (m && m.dispose) m.dispose();
+      if (v.ownedTexs) for (const t of v.ownedTexs) if (t && t.dispose) t.dispose();
+      if (v.ownedGeos) for (const g of v.ownedGeos) if (g && g.dispose) g.dispose();
+      if (v.shared) return;
+      const geometry = new Set(), material = new Set();
+      v.group.traverse(function (o) {
+        if (o.userData && o.userData.fx) return;   // paylaşılan ışık/gölge yardımcıları (carlights.js)
+        if (o.geometry) geometry.add(o.geometry);
+        if (o.material) for (const m of (Array.isArray(o.material) ? o.material : [o.material])) material.add(m);
+      });
+      for (const g of geometry) g.dispose();
+      for (const m of material) m.dispose();
+    }
+
+    _applySky() {
+      const A = NR.Assets;
+      if (!A || !A.ready || !this.scene) return;
+      if (A.applySky(this.scene, this._open ? this.openWorld : this.track, this.renderer)) {
+        this._shadowFrame = -1;
+        this._needsRender = true;
+      }
+      if (this.environment && this.environment.scene === this.scene) this.environment.update(0);
+    }
+
+    // Prosedürel araç görsellerini (ve istenirse mevcut GLB'leri) güncel moda uygun GLB görselleriyle değiştirir.
+    _refreshCarVisuals(force) {
+      if (!this.cars) return;
+      for (const car of this.cars) {
+        const old = car.visual;
+        if (old && old.glb && !force) continue;
+        if (old) { this.scene.remove(old.group); this._disposeVisual(old); }
+        const visual = NR.createCar(car.def, car.isPlayer);
+        NR.optimizeCar(visual, car.def, car.isPlayer);
+        this.scene.add(visual.group);
+        car.visual = visual;
+        car._tailState = 0;
+        this._applyVisual(car, 0, true);
+      }
+      this.reflectionFrame = 0;
+      this._aiReflectCursor = 0;
+      this._aiEnvReady = false;
+      this._shadowFrame = -1;
+      if (this.environment) this.environment.registerCars();
+      this._needsRender = true;
+    }
+
+    // main.js varlıklar hazır olduğunda çağırır: gökyüzü ve araçlar canlıda yükseltilir.
+    onAssetsReady() {
+      const A = NR.Assets;
+      if (!A || !A.ready) return;
+      A.lowPower = this._profile === 'mobile';
+      this._applySky();
+      this._refreshCarVisuals(false);
+      this._applyAniso();
+      this._needsRender = true;
     }
 
     /* ================= Araçları oluştur ================= */
@@ -278,12 +474,15 @@
             inp: { throttle: 0, brake: 0, steer: 0, handbrake: false, nitro: false }, wp: {}
           }
         };
+        NR.VehiclePhysics.reset(car);
         return car;
       };
       const selected = NR.fleet.find(function (c) { return c.id === self.settings.car; }) || NR.fleet[0];
       this.cars.push(mk(Object.assign({}, selected, { name: 'SEN' }), 0, true, 5));
-      for (let i = 0; i < CFG.drivers.length; i++) {
-        this.cars.push(mk(CFG.drivers[i], i + 1, false, i));
+      if (!this._open) {
+        for (let i = 0; i < CFG.drivers.length; i++) {
+          this.cars.push(mk(CFG.drivers[i], i + 1, false, i));
+        }
       }
       this.player = this.cars[0];
     }
@@ -315,6 +514,7 @@
           car.ai.powerCur = 1; car.ai.stuck = 0; car.ai.lastSteer = 0; car.ai.recoveries = 0;
           car.power = car.ai.basePower;
         }
+        NR.VehiclePhysics.reset(car);
         this._applyVisual(car, 0.016, true);
       }
       this.wrongWay = 0;
@@ -329,9 +529,25 @@
       const on = function (id, ev, fn) { const el = $(id); if (el) el.addEventListener(ev, fn); };
 
       const mapSelect = $('map-select'), carSelect = $('car-select');
+      for (const el of document.querySelectorAll('[data-environment]')) {
+        const key = el.dataset.environment;
+        el.value = self.settings[key];
+        el.addEventListener('change', function () {
+          const value = el.value;
+          for (const other of document.querySelectorAll('[data-environment]')) if (other.dataset.environment === key) other.value = value;
+          if (key === 'weather') self.environment.setWeather(value);
+          else self.environment.setTime(value);
+        });
+      }
+      on('btn-service', 'click', function () {
+        if (self.state !== 'RACING' || !self._open) return;
+        if (self.player.speed > 0.5) { self.hud.showCamPill('Servis için tamamen dur'); return; }
+        self.serviceRemaining = 5;
+        self.hud.showCamPill('Yol yardımı: 5 saniye dur');
+      });
       mapSelect.value = self.settings.map; carSelect.value = self.settings.car;
       on('map-select', 'change', function () {
-        if (self.state !== 'MENU' || self.worldBusy) return;
+        if (self.state !== 'MENU' || self.worldBusy || self.settings.playMode === 'open') return;
         const next = mapSelect.value;
         if (!Object.prototype.hasOwnProperty.call(NR.maps, next) || next === self.settings.map) return;
         self.worldBusy = true; self.hud.setLoading(true, 'Harita hazırlanıyor…');
@@ -344,22 +560,33 @@
         if (self.state !== 'MENU' || self.worldBusy || !NR.fleet.some(c => c.id === carSelect.value)) return;
         self.settings.car = carSelect.value; self._changeCar();
       });
-      on('btn-start', 'click', function () { if (!self.worldBusy) { self.audio.unlock(); self.startRace(); } });
+      on('btn-start', 'click', function () { if (!self.worldBusy) { self.audio.unlock(); self.startSelected(); } });
       on('btn-pause', 'click', function () { self.togglePause(); });
       on('btn-mute', 'click', function () { self.audio.unlock(); self.toggleMute(); });
       on('btn-resume', 'click', function () { self.resume(); });
-      on('btn-restart-pause', 'click', function () { self.startRace(); });
+      on('btn-restart-pause', 'click', function () { self._open ? self.startOpenWorld() : self.startRace(); });
       on('btn-menu-pause', 'click', function () { self.toMenu(); });
       on('btn-restart', 'click', function () { self.startRace(); });
       on('btn-menu', 'click', function () { self.toMenu(); });
 
+      document.querySelectorAll('[data-play]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          if (self.state !== 'MENU' || self.worldBusy) return;
+          const pm = b.getAttribute('data-play') === 'open' ? 'open' : 'race';
+          if (self.settings.playMode === pm) return;
+          self.settings.playMode = pm;
+          self.audio.unlock(); self.audio.click();
+          self._save();
+          self._applyMenuMode();
+        });
+      });
       document.querySelectorAll('[data-diff]').forEach(function (b) {
         b.addEventListener('click', function () {
           const d = b.getAttribute('data-diff');
           if (!CFG.difficulties[d]) return;
           self.settings.difficulty = d; self.audio.unlock(); self.audio.click();
-          self._save(); self.hud.setMenuSelection(self.settings.difficulty, self.settings.laps, self.settings.mode);
-          self.hud.renderRecords(self.records, self.settings.difficulty);
+          self._save();
+          self._applyMenuMode();
         });
       });
       document.querySelectorAll('[data-laps]').forEach(function (b) {
@@ -367,7 +594,8 @@
           const n = Number(b.getAttribute('data-laps'));
           if (CFG.track.lapsOptions.indexOf(n) < 0) return;
           self.settings.laps = n; self.audio.unlock(); self.audio.click();
-          self._save(); self.hud.setMenuSelection(self.settings.difficulty, self.settings.laps, self.settings.mode);
+          self._save();
+          self._applyMenuMode();
         });
       });
       document.querySelectorAll('[data-mode]').forEach(function (b) {
@@ -451,7 +679,7 @@
         else if (c === 'KeyR') { if (self.state === 'RACING') self.resetPlayerToTrack(); }
         else if (c === 'Enter') {
           if (document.activeElement && document.activeElement.tagName === 'BUTTON') return;
-          if (self.state === 'MENU') { self.audio.unlock(); self.startRace(); }
+          if (self.state === 'MENU') { self.audio.unlock(); self.startSelected(); }
           else if (self.state === 'FINISHED' && self.resultsShown) { self.audio.unlock(); self.startRace(); }
         } else if (c === 'Space' && self.state === 'PAUSED') { self.resume(); }
         self.audio.unlock();
@@ -550,7 +778,7 @@
     }
 
     _applyShadowSize() {
-      const sun = this.track && this.track.sun;
+      const sun = (this.track && this.track.sun) || (this.openWorld && this.openWorld.sun);
       if (!sun || !sun.shadow) return;
       const res = NR.shadowSize || 2048;
       if (sun.shadow.mapSize.x !== res) {
@@ -608,19 +836,25 @@
       this._qualityCfg = null;
       this._perfWarmup = 20;
       this._applyQuality(0);
+      if (NR.Assets && NR.Assets.ready) {
+        this._applySky();
+        this._refreshCarVisuals(true);
+        this._applyAniso();
+      }
       this._save();
-      if (this.hud) this.hud.setMenuSelection(this.settings.difficulty, this.settings.laps, this.settings.mode);
+      if (this.hud) this.hud.setMenuSelection(this.settings.difficulty, this.settings.laps, this.settings.mode, this.settings.playMode);
     }
 
     _applyQuality(level) {
       level = U.clamp(level | 0, 0, QUALITY.length - 1);
       if (level === this._qualityLevel && this._qualityCfg) return;
       const mobile = this._profile === 'mobile';
+      if (NR.Assets) NR.Assets.lowPower = mobile;
       const q = QUALITY[level], t = mobile ? 0 : 1;
       this._qualityLevel = level;
       this._qualityCfg = {
         dpr: q.dpr[t], shadow: q.shadow[t], reflect: q.reflect[t], ai: q.ai[t], smoke: q.smoke[t],
-        blur: q.blur[t], mbSkip: q.mbSkip[t], rays: q.rays[t], mb: q.mb[t]
+        blur: q.blur[t], mbSkip: q.mbSkip[t], rays: q.rays[t], mb: q.mb[t], bloom: q.bloom[t], grade: q.grade[t]
       };
       if (NR.setSmokeSteps) NR.setSmokeSteps(q.smoke[t]);
       if (NR.motionBlur && NR.motionBlur.settings) {
@@ -628,6 +862,8 @@
         NR.motionBlur.settings.interval = q.mbSkip[t];
         NR.motionBlur.settings.enabled = !!q.mb[t];
       }
+      if (NR.bloom && NR.bloom.settings) NR.bloom.settings.enabled = !!q.bloom[t];
+      if (NR.postFx && NR.postFx.settings) NR.postFx.settings.enabled = !!q.grade[t];
       if (NR.setGodRaySamples) NR.setGodRaySamples(q.rays[t]);
       this._perfFrames = 0;
       this._perfSum = 0;
@@ -690,10 +926,8 @@
 
     /* ================= Başlat / menü ================= */
     start() {
-      this._updateMapInfo();
-      this.hud.setMenuSelection(this.settings.difficulty, this.settings.laps, this.settings.mode);
+      this._applyMenuMode();
       this.hud.setMuted(this.settings.muted);
-      this.hud.renderRecords(this.records, this.settings.difficulty);
       this.hud.buildLeaderboard(this.cars);
       this.state = 'MENU';
       this.menuTime = 0;
@@ -722,6 +956,7 @@
     render() {
       this.sceneOptimization.restore();
       for (const car of this.cars) if (car.visual.updateLod) car.visual.updateLod(this.camera);
+      if (this.openWorld) this.openWorld.updateLod(this.camera);
       const cfg = this._qualityCfg || QUALITY[0];
       const v = this.player && this.player.visual;
       this.reflectionFrame = (this.reflectionFrame || 0) + 1;
@@ -752,6 +987,8 @@
       this.renderer.render(this.scene, this.camera);
       NR.motionBlur(this.renderer, this.camera, this.scene);
       NR.godRays(this.renderer, this.camera);
+      if (cfg.bloom && NR.bloom) NR.bloom(this.renderer, this.camera);
+      if (cfg.grade && NR.postFx) NR.postFx(this.renderer);
     }
 
     startRace() {
@@ -789,6 +1026,7 @@
     }
 
     toMenu() {
+      const wasOpen = this._open;
       this.state = 'MENU';
       this.menuTime = 0;
       this._needsRender = true;
@@ -798,12 +1036,12 @@
       this.hud.hideMessage();
       this.hud.setWrongWay(false);
       this.hud.setNitro(false);
-      this.track.setStartLights('off');
       this.audio.lastGear = 1;
       this.audio.update({ speed: 0, throttle: 0, slip: 0, boosting: false, active: false });
+      if (wasOpen) this._restoreTrackWorld();
+      else this.track.setStartLights('off');
       this.resetGrid();
-      this.hud.setMenuSelection(this.settings.difficulty, this.settings.laps);
-      this.hud.renderRecords(this.records, this.settings.difficulty);
+      this._applyMenuMode();
       this.hud.setScreen('menu');
       this.camFov = 46;
       this._snapMenuCamera();
@@ -872,83 +1110,14 @@
     }
 
     /* ================= Araç fiziği ================= */
+    _groundOf(car) { return this._open ? car.y : this.track.heightAt(car.s); }
+
     _stepCar(car, inp, dt) {
-      if (dt <= 0) return;
-      let fx = -Math.sin(car.yaw), fz = -Math.cos(car.yaw);
-      let rx = Math.cos(car.yaw), rz = -Math.sin(car.yaw);
-      let vf = car.vx * fx + car.vz * fz;
-      let vl = car.vx * rx + car.vz * rz;
-
-      // Direksiyon yumuşatma
-      const steerTarget = U.clamp(inp.steer || 0, -1, 1);
-      const sRate = P.steerRate * (Math.abs(steerTarget) < 0.01 ? 1.2 : 1);
-      car.steer += U.clamp(steerTarget - car.steer, -sRate * dt, sRate * dt);
-
-      const power = car.power || 1;
-      const boostOn = !!car.boost && inp.throttle > 0;
-      let vmax = P.vmaxBase * power + (boostOn ? P.nitroTopExtra : 0);
-      const accel = P.accelBase * power;
-      const throttle = inp.throttle || 0;
-      const brake = inp.brake || 0;
-
-      if (throttle > 0) {
-        if (vf < -0.5) {
-          vf += P.brake * throttle * dt;
-        } else {
-          const r = Math.max(0, vf / vmax);
-          vf += accel * throttle * (1 - Math.pow(r, 2.2)) * dt;
-          if (boostOn) vf += P.nitroAccel * throttle * (1 - 0.35 * Math.min(1, vf / vmax)) * dt;
-        }
-      }
-      if (brake > 0) {
-        if (vf > 0.4) {
-          vf -= P.brake * brake * dt;
-          if (vf < 0) vf = 0;
-        } else {
-          vf -= P.reverseAccel * brake * dt;
-          if (vf < -P.reverseMax) vf = -P.reverseMax;
-        }
-      }
-      const hb = !!inp.handbrake;
-      if (hb && Math.abs(vf) > 0.8) {
-        vf -= Math.sign(vf) * P.handbrakeDecel * dt;
-      }
-      if (this.track.cfg.elevation) {
-        const alignment = Math.cos(U.wrapAngle(car.yaw - this.track.yaw[car.idx]));
-        vf -= 9.81 * this.track.gradeAt(car.s) * alignment * dt;
-      }
-      // Hava direnci, yuvarlanma ve motor freni
-      vf -= (P.aeroDrag * vf * Math.abs(vf) + P.rollRes * vf + P.coast * vf) * dt;
-      // Aşırı hızı yumuşakça sınırla
-      if (vf > vmax) vf -= (vf - vmax) * Math.min(1, 1.4 * dt);
-      // Yanal tutunma
-      const grip = hb ? P.gripHandbrake : P.grip * (this.track.cfg.theme === 'terrain' ? 0.78 : 1);
-      vl *= Math.exp(-grip * dt);
-      // Çok düşük hızda sıfıra oturt
-      if (throttle === 0 && brake === 0 && Math.abs(vf) < 0.12) vf = 0;
-
-      const vx = fx * vf + rx * vl;
-      const vz = fz * vf + rz * vl;
-
-      // Dönüş
-      const absV = Math.abs(vf);
-      const speedFactor = Math.min(1, absV / 5);
-      let yawRate = car.steer * (P.yawBase / (1 + absV / P.yawSpeedDiv)) * speedFactor;
-      if (hb) yawRate *= 1.28;
-      if (absV > 0.05) car.yaw -= yawRate * Math.sign(vf) * dt;
-
-      car.x += vx * dt;
-      car.z += vz * dt;
-      car.vx = vx; car.vz = vz;
-      car.vf = vf; car.vl = vl;
-      car.speed = Math.hypot(vx, vz);
-      car.slip = Math.abs(vl);
-      car.braking = (brake > 0.1 && vf > 0.3) || (hb && absV > 0.8);
-      car.handbrake = hb;
-      car.throttle = throttle;
+      NR.VehiclePhysics.step(this, car, inp, dt);
     }
 
     _constrainCar(car, dt) {
+      if (this._open) return this._constrainOpen(car, dt);
       const tr = this.track, limit = tr.limitLat;
       const pr = tr.project(car.x, car.z, car.idx, this._prScratch);
       let lat = pr.lat, impact = 0;
@@ -984,8 +1153,19 @@
       return impact;
     }
 
+    // Açık dünya: yol kenarı yoktur; bina, ağaç, direk ve harita sınırı çarpışmaları uygulanır.
+    _constrainOpen(car, dt) {
+      const w = this.openWorld;
+      car.wallContact = null;
+      const impact = w.collide(car);
+      car.y = w.heightAt(car.x, car.z);
+      car.surf = w.surfaceAt(car.x, car.z);
+      if (car.surf === 3) car.y = Math.max(car.y, w.waterY - 0.5);
+      return impact;
+    }
+
     _updateNitro(car, inp, dt) {
-      const want = inp.nitro && inp.throttle > 0 && car.nitro > 0.02 && car.vf > 1.5;
+      const want = car.fuel > 0 && car.damage < 0.95 && inp.nitro && inp.throttle > 0 && car.nitro > 0.02 && car.vf > 1.5;
       if (want && !car._wasBoosting && car.isPlayer) this.audio.boostStart();
       car.boost = want;
       if (want) {
@@ -996,7 +1176,7 @@
           const fx = -Math.sin(car.yaw), fz = -Math.cos(car.yaw);
           const rx = Math.cos(car.yaw), rz = -Math.sin(car.yaw);
           const side = Math.random() > 0.5 ? 0.43 : -0.43;
-          this.effects.nitroTrail(car.x + fx * 2.4 + rx * side, this.track.heightAt(car.s) + 0.45, car.z + fz * 2.4 + rz * side, car.vx, car.vz);
+          this.effects.nitroTrail(car.x + fx * 2.4 + rx * side, this._groundOf(car) + 0.45, car.z + fz * 2.4 + rz * side, car.vx, car.vz);
         }
         car.boostFx = 1;
       } else {
@@ -1033,7 +1213,7 @@
 
       // 1) Viraj hızı hedefi (ileriye bakış + fren mesafesi)
       let targetSpeed = P.vmaxBase * car.power * 1.04;
-      const aLat = ai.aLat * (tr.cfg.theme === 'terrain' ? 0.64 : tr.cfg.theme === 'city' ? 0.78 : 1);
+      const aLat = ai.aLat * (this.environment ? this.environment.grip : 1) * (tr.cfg.theme === 'terrain' ? 0.64 : tr.cfg.theme === 'city' ? 0.78 : 1);
       const brakeDecel = 26.0;
       const lookDist = 22 + speed * 1.5 + speed * speed * 0.016;
       const steps = Math.min(230, Math.ceil(lookDist / seg));
@@ -1120,6 +1300,16 @@
 
     resetPlayerToTrack() {
       if (this.state !== 'RACING') return;
+      if (this._open) {
+        const p = this.player;
+        this.openWorld.respawn(p);
+        p.boost = false;
+        this.camYaw = p.yaw;
+        this._snapCamera();
+        this.hud.showCamPill('Yola döndün');
+        this.audio.click();
+        return;
+      }
       this._resetCarToTrack(this.player);
       this.player.boost = false;
       this.wrongWay = 0;
@@ -1173,14 +1363,18 @@
           const rvx = B.vx - A.vx, rvz = B.vz - A.vz;
           const vn = rvx * nx + rvz * nz;
           if (vn < 0) {
-            const jimp = -(1 + 0.25) * vn * 0.5;
-            A.vx -= nx * jimp; A.vz -= nz * jimp;
-            B.vx += nx * jimp; B.vz += nz * jimp;
+            const ia = 1 / A.mass, ib = 1 / B.mass;
+            const jimp = -(1 + 0.2) * vn / (ia + ib);
+            A.vx -= nx * jimp * ia; A.vz -= nz * jimp * ia;
+            B.vx += nx * jimp * ib; B.vz += nz * jimp * ib;
             const impact = -vn;
+            const cx = (A.x + B.x) * 0.5, cz = (A.z + B.z) * 0.5;
+            NR.VehiclePhysics.impact(this, A, impact, cx, cz, -nx, -nz);
+            NR.VehiclePhysics.impact(this, B, impact, cx, cz, nx, nz);
             const playerInvolved = A.isPlayer || B.isPlayer;
             const pl = A.isPlayer ? A : (B.isPlayer ? B : null);
             if (impact > 1.3) {
-              this.effects.sparks((A.x + B.x) * 0.5, this.track.heightAt(A.s) + 0.7, (A.z + B.z) * 0.5, nx, nz, Math.min(14, 4 + Math.round(impact)), impact, [1.0, 0.68, 0.3]);
+              this.effects.sparks((A.x + B.x) * 0.5, this._groundOf(A) + 0.7, (A.z + B.z) * 0.5, nx, nz, Math.min(14, 4 + Math.round(impact)), impact, [1.0, 0.68, 0.3]);
               if (playerInvolved && pl && pl.hitSoundCooldown <= 0) {
                 this.audio.bump();
                 pl.hitSoundCooldown = 0.3;
@@ -1194,31 +1388,41 @@
 
     /* ================= Görsel güncelleme ================= */
     _applyVisual(car, dt, snap) {
-      const v = car.visual, g = v.group, b = v.body;
-      const roadY = this.track.heightAt(car.s);
+      const v = car.visual, g = v.group;
+      let roadY, slopeX = 0, slopeZ = 0;
+      if (this._open) {
+        const w = this.openWorld;
+        roadY = car.y;
+        const fx = -Math.sin(car.yaw), fz = -Math.cos(car.yaw);
+        const rx = Math.cos(car.yaw), rz = -Math.sin(car.yaw);
+        const hF = w.heightAt(car.x + fx * 1.5, car.z + fz * 1.5);
+        const hB = w.heightAt(car.x - fx * 1.5, car.z - fz * 1.5);
+        const hR = w.heightAt(car.x + rx * 0.9, car.z + rz * 0.9);
+        const hL = w.heightAt(car.x - rx * 0.9, car.z - rz * 0.9);
+        slopeX = Math.atan((hF - hB) / 3);
+        slopeZ = Math.atan((hR - hL) / 1.8);
+      } else {
+        roadY = this.track.heightAt(car.s);
+        slopeX = Math.atan(this.track.gradeAt(car.s) * Math.cos(U.wrapAngle(car.yaw - this.track.yaw[car.idx])));
+      }
       g.position.set(car.x, roadY, car.z);
       g.rotation.order = 'YXZ';
-      g.rotation.x = Math.atan(this.track.gradeAt(car.s) * Math.cos(U.wrapAngle(car.yaw - this.track.yaw[car.idx])));
+      g.rotation.x = slopeX;
+      g.rotation.z = slopeZ;
       g.rotation.y = car.yaw;
       // Tekerlekler
-      car.wheelSpin -= (car.vf * dt) / P.wheelRadius;
+      car.wheelSpin -= (car.vf * dt) / (v.wheelRadius || P.wheelRadius);
       const steerVis = -car.steer * P.steerVisual;
       for (const w of v.wheels) {
         w.spinner.rotation.x = car.wheelSpin;
         if (w.front) w.pivot.rotation.y = steerVis * 0.85;
       }
-      // Gövde yatışı
-      const speedK = U.clamp(Math.abs(car.vf) / 55, 0, 1.25);
-      const rollTarget = car.steer * speedK * 0.055 + U.clamp(car.vl * 0.004, -0.05, 0.05);
-      const pitchTarget = car.braking ? -0.03 * speedK : (car.throttle > 0 ? 0.018 * speedK : 0);
-      car.roll = snap ? 0 : U.damp(car.roll, rollTarget, 7, dt);
-      car.pitch = snap ? 0 : U.damp(car.pitch, pitchTarget, 6, dt);
-      b.rotation.z = car.roll;
-      b.rotation.x = car.pitch;
+      NR.VehiclePhysics.suspend(car, roadY, this.visualTime, dt, snap, this._open && car.surf !== 0 ? 0.045 : 0.008);
       // Stop lambaları
       const brakeOn = car.braking || (car.handbrake && car.speed > 3);
       const tailHex = brakeOn ? 0xff4658 : (car.boost ? 0xff7433 : 0xc4202e);
       if (car._tailState !== tailHex) { car._tailState = tailHex; v.tailMat.color.setHex(tailHex); }
+      if (v.updateLights) v.updateLights(brakeOn, !!car.boost, car);
       // Nitro alevleri
       const boosting = !!car.boost && car.throttle > 0;
       for (const fg of v.flames) {
@@ -1233,30 +1437,33 @@
     }
 
     _emitEffects(dt) {
-      for (const car of this.cars) {
-        const fx = -Math.sin(car.yaw), fz = -Math.cos(car.yaw);
-        const rx = Math.cos(car.yaw), rz = -Math.sin(car.yaw);
-        // Lastik dumanı
-        const sliding = car.speed > 7 && (car.slip > 2.3 || (car.handbrake && car.speed > 6));
-        if (sliding) {
-          const strength = U.clamp((car.slip - 1.8) / 7 + (car.handbrake ? 0.4 : 0), 0, 1.4);
-          car.smokeAcc += dt * (7 + strength * 22);
-          while (car.smokeAcc >= 1) {
-            car.smokeAcc -= 1;
-            const side = Math.random() > 0.5 ? 0.86 : -0.86;
-            const x = car.x - fx * 1.42 + rx * side;
-            const z = car.z - fz * 1.42 + rz * side;
-            this.effects.tireSmoke(x, z, car.vx, car.vz, strength, !car.isPlayer, this.track.heightAt(car.s));
-          }
-        } else {
-          car.smokeAcc = 0;
+      for (const car of this.cars) this._emitCarEffects(car, dt);
+    }
+
+    _emitCarEffects(car, dt) {
+      const fx = -Math.sin(car.yaw), fz = -Math.cos(car.yaw);
+      const rx = Math.cos(car.yaw), rz = -Math.sin(car.yaw);
+      const gY = this._groundOf(car);
+      // Lastik dumanı
+      const sliding = car.speed > 7 && (car.slip > 2.3 || (car.handbrake && car.speed > 6));
+      if (sliding) {
+        const strength = U.clamp((car.slip - 1.8) / 7 + (car.handbrake ? 0.4 : 0), 0, 1.4);
+        car.smokeAcc += dt * (7 + strength * 22);
+        while (car.smokeAcc >= 1) {
+          car.smokeAcc -= 1;
+          const side = Math.random() > 0.5 ? 0.86 : -0.86;
+          const x = car.x - fx * 1.42 + rx * side;
+          const z = car.z - fz * 1.42 + rz * side;
+          this.effects.tireSmoke(x, z, car.vx, car.vz, strength, !car.isPlayer, gY);
         }
-        // Duvar sürtünmesi kıvılcımları
-        if (car.wallContact && car.speed > 6) {
-          if (Math.random() < Math.min(1, dt * 38)) {
-            const wc = car.wallContact;
-            this.effects.sparks(wc.x, this.track.heightAt(car.s) + 0.6, wc.z, wc.nx, wc.nz, 2, 4, [1.0, 0.62, 0.22]);
-          }
+      } else {
+        car.smokeAcc = 0;
+      }
+      // Duvar sürtünmesi kıvılcımları
+      if (car.wallContact && car.speed > 6) {
+        if (Math.random() < Math.min(1, dt * 38)) {
+          const wc = car.wallContact;
+          this.effects.sparks(wc.x, gY + 0.6, wc.z, wc.nx, wc.nz, 2, 4, [1.0, 0.62, 0.22]);
         }
       }
     }
@@ -1264,7 +1471,8 @@
     _onWallHit(car, impact) {
       if (impact > 1.6 && car.wallContact) {
         const wc = car.wallContact;
-        this.effects.sparks(wc.x, this.track.heightAt(car.s) + 0.6, wc.z, wc.nx, wc.nz, Math.min(16, 4 + Math.round(impact)), impact, [1.0, 0.62, 0.22]);
+        NR.VehiclePhysics.impact(this, car, impact, wc.x, wc.z, wc.nx, wc.nz);
+        this.effects.sparks(wc.x, this._groundOf(car) + 0.6, wc.z, wc.nx, wc.nz, Math.min(16, 4 + Math.round(impact)), impact, [1.0, 0.62, 0.22]);
         if (car.isPlayer && car.hitSoundCooldown <= 0 && impact > 2.4) {
           this.audio.crash(impact);
           car.hitSoundCooldown = 0.28;
@@ -1320,7 +1528,7 @@
       const p = this.player;
       this.audio.update({
         speed: p.vf, throttle: p.throttle, slip: p.slip,
-        boosting: !!p.boost, active: true
+        boosting: !!p.boost, active: true, rpm: p.rpm, gear: p.gear, surface: p.surf || 0, fuel: p.fuel
       });
     }
 
@@ -1469,8 +1677,14 @@
       if (mode.bumper) {
         const p = this.player;
         const fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw);
-        this.camPos.set(p.x + fx * 0.95, this.track.heightAt(p.s) + 1.05, p.z + fz * 0.95);
-        this.camLook.set(p.x + fx * 24, this.track.heightAt(p.s + 24) + 0.95, p.z + fz * 24);
+        if (this._open) {
+          const w = this.openWorld;
+          this.camPos.set(p.x + fx * 0.95, p.y + 1.05, p.z + fz * 0.95);
+          this.camLook.set(p.x + fx * 24, w.heightAt(p.x + fx * 24, p.z + fz * 24) + 0.95, p.z + fz * 24);
+        } else {
+          this.camPos.set(p.x + fx * 0.95, this.track.heightAt(p.s) + 1.05, p.z + fz * 0.95);
+          this.camLook.set(p.x + fx * 24, this.track.heightAt(p.s + 24) + 0.95, p.z + fz * 24);
+        }
         this.camFov = mode.fov;
       } else {
         this._computeChaseDesired();
@@ -1490,16 +1704,25 @@
       const fx = -Math.sin(this.camYaw), fz = -Math.cos(this.camYaw);
       const rx = Math.cos(this.camYaw), rz = -Math.sin(this.camYaw);
       const speedK = U.clamp((p.speed || 0) / 78, 0, 1.15);
+      const w = this._open ? this.openWorld : null;
       if (mode.bumper) {
-        this._desiredPos.set(p.x + fx * 0.95, this.track.heightAt(p.s) + 1.03, p.z + fz * 0.95);
-        this._desiredLook.set(p.x + fx * 24, this.track.heightAt(p.s + 24) + 0.95, p.z + fz * 24);
+        const lx = p.x + fx * 24, lz = p.z + fz * 24;
+        this._desiredPos.set(p.x + fx * 0.95, (w ? p.y : this.track.heightAt(p.s)) + 1.03, p.z + fz * 0.95);
+        this._desiredLook.set(lx, (w ? w.heightAt(lx, lz) : this.track.heightAt(p.s + 24)) + 0.95, lz);
         this._desiredFov = mode.fov + speedK * 10 + (p.boost ? 5 : 0);
       } else {
         const dist = mode.dist + speedK * 0.65 - (p.boost ? 0.3 : 0);
         const h = mode.height + speedK * 0.15;
         const side = -p.steer * 0.42 * (0.4 + speedK);
-        this._desiredPos.set(p.x - fx * dist + rx * side, this.track.heightAt(p.s - dist) + h, p.z - fz * dist + rz * side);
-        this._desiredLook.set(p.x + fx * mode.lookAhead, this.track.heightAt(p.s + mode.lookAhead) + mode.lookHeight, p.z + fz * mode.lookAhead);
+        const bx = p.x - fx * dist + rx * side, bz = p.z - fz * dist + rz * side;
+        const lx = p.x + fx * mode.lookAhead, lz = p.z + fz * mode.lookAhead;
+        if (w) {
+          this._desiredPos.set(bx, w.heightAt(bx, bz) + h, bz);
+          this._desiredLook.set(lx, 0.5 * (p.y + w.heightAt(lx, lz)) + mode.lookHeight, lz);
+        } else {
+          this._desiredPos.set(bx, this.track.heightAt(p.s - dist) + h, bz);
+          this._desiredLook.set(lx, this.track.heightAt(p.s + mode.lookAhead) + mode.lookHeight, lz);
+        }
         this._desiredFov = mode.fov + speedK * 12 + (p.boost ? 6 : 0);
       }
     }
@@ -1595,14 +1818,6 @@
     }
 
     /* ================= HUD ================= */
-    _gearFor(kmh) {
-      let gear = 1;
-      for (let i = 1; i < GEAR_BOUNDS.length - 1; i++) {
-        if (kmh >= GEAR_BOUNDS[i]) gear = i + 1;
-      }
-      return Math.min(6, gear);
-    }
-
     _updateHud() {
       const p = this.player, total = this.totalLaps;
       const standings = this.getStandings();
@@ -1617,7 +1832,7 @@
       });
       const kmh = Math.abs(p.vf) * 3.6;
       this.hud.updateTelemetry({
-        speedKmh: kmh, gear: this._gearFor(kmh), boosting: !!p.boost, nitro: p.nitro
+        speedKmh: kmh, gear: p.vf < -0.3 ? 'R' : p.gear, rpm: p.rpm, fuel: p.fuel, damage: p.damage, tireWear: p.tireWear, boosting: !!p.boost, nitro: p.nitro
       });
       this.hud.updateLeaderboard(standings, p, this.raceTime, total);
       // Telefon modunda küçük harita her ikinci karede çizilir (CPU tasarrufu).
@@ -1628,9 +1843,52 @@
       this.hud.drawMinimap(this.cars, this.player);
     }
 
+    /* ================= Açık dünya güncellemesi ================= */
+    _updateOpen(dt) {
+      const w = this.openWorld, p = this.player;
+      this._tickTimers(dt);
+      if (this.state === 'RACING') this.raceTime += dt;
+      const inp = this._getPlayerInput();
+      if (p.hitSoundCooldown > 0) p.hitSoundCooldown -= dt;
+      p.surf = w.surfaceAt(p.x, p.z);
+      this._updateNitro(p, inp, dt);
+      this._stepCar(p, inp, dt);
+      const impact = this._constrainOpen(p, dt);
+      if (impact > 0) this._onWallHit(p, impact);
+      this._emitCarEffects(p, dt);
+      w.updateTraffic(dt, this);
+      this._applyVisual(p, dt, false);
+      this._updateChaseCamera(dt);
+      w.updateSun(p.x, p.z);
+      w.update(dt, this.camera, this);
+      this.effects.update(dt, this.camera, this.renderer);
+      w.updateGameplay(dt, this);
+      this.audio.update({ speed: p.vf, throttle: p.throttle, slip: p.slip, boosting: !!p.boost, active: true, rpm: p.rpm, gear: p.gear, surface: p.surf || 0, fuel: p.fuel });
+      this._updateOpenHud();
+    }
+
+    _updateOpenHud() {
+      const p = this.player, w = this.openWorld;
+      const kmh = Math.abs(p.vf) * 3.6;
+      this.hud.updateTelemetry({ speedKmh: kmh, gear: p.vf < -0.3 ? 'R' : p.gear, rpm: p.rpm, fuel: p.fuel, damage: p.damage, tireWear: p.tireWear, boosting: !!p.boost, nitro: p.nitro });
+      this.hud.updateOpenInfo(w.getInfo());
+      if (this._profile !== 'mobile' || ((this._hudTick = (this._hudTick || 0) + 1) & 1) === 0) this.hud.drawMinimap(w.trafficDots(), p);
+    }
+
     /* ================= Ana güncelleme ================= */
     update(dt) {
       this.visualTime += dt;
+      if (this.environment) this.environment.update(this.state === 'PAUSED' ? 0 : dt);
+      if (this.serviceRemaining > 0) {
+        if (this.player.speed > 0.5 || this.state !== 'RACING') this.serviceRemaining = 0;
+        else {
+          this.serviceRemaining -= dt;
+          if (this.serviceRemaining <= 0) {
+            NR.VehiclePhysics.reset(this.player);
+            this.hud.showCamPill('Servis tamamlandı: yakıt ve araç yenilendi');
+          }
+        }
+      }
       const state = this.state;
       if (state === 'FINISHED' && this.resultsShown) return;
 
@@ -1643,7 +1901,8 @@
         return;
       }
       if (state === 'PAUSED') {
-        this.track.update(0, this.camera);
+        if (this._open && this.openWorld) this.openWorld.update(0, this.camera, this);
+        else this.track.update(0, this.camera);
         this.effects.update(0, this.camera, this.renderer);
         return;
       }
@@ -1662,6 +1921,7 @@
       }
 
       if (state === 'RACING' || state === 'FINISHED') {
+        if (this._open) { this._updateOpen(dt); return; }
         this._tickTimers(dt);
         const racing = this.state === 'RACING';
         if (racing) this.raceTime += dt;

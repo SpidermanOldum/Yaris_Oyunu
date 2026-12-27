@@ -22,12 +22,34 @@
       if (!window.THREE) throw new Error('Three.js kütüphanesi yüklenemedi (vendor/three.min.js).');
       if (!window.NR || !NR.Game) throw new Error('Oyun dosyaları yüklenemedi.');
       if (status) status.textContent = 'Pist ve araçlar hazırlanıyor…';
+      // HDRI gökyüzü + GLB araç modelleri arka planda indirilir; oyun bunları beklemeden açılır.
+      let game = null, started = false;
+      const assets = NR.Assets ? NR.Assets.load(function (p) {
+        if (!started && status && !window.GAME) status.textContent = 'Grafikler yükleniyor… %' + Math.round(p * 100);
+      }) : Promise.resolve(false);
+      function launch() {
+        if (started || !game) return;
+        started = true;
+        try {
+          game.start();
+          console.info('NİTRO ROTASI v4.0 • dinamik simülasyon (hava + vites + süspansiyon + yakıt + hasar): ' + (NR.Assets && NR.Assets.ready ? 'hazır' : 'prosedürel yedek') +
+            ' • dokunmatik kontroller: ' + (game._isTouch ? 'AÇIK' : 'kapalı (klavye/fare)'));
+        } catch (e) { console.error(e); showError(e); }
+      }
+      assets.then(function (ok) {
+        if (!game) return;
+        if (ok) game.onAssetsReady();
+        launch();
+      });
+      // Yavaş bağlantıda oyun prosedürel görsellerle açılır; modeller gelince canlıda yükseltilir.
+      setTimeout(function () {
+        if (!started) launch();
+      }, 8000);
       setTimeout(function () {
         try {
-          const game = new NR.Game(canvas);
+          game = new NR.Game(canvas);
           window.GAME = game;
-          game.start();
-          console.info('NİTRO ROTASI v1.4-mobil • dokunmatik kontroller: ' + (game._isTouch ? 'AÇIK' : 'kapalı (klavye/fare)'));
+          if (NR.Assets && NR.Assets.ready) game.onAssetsReady();
         } catch (e) {
           console.error(e);
           showError(e);

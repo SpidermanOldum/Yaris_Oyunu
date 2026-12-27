@@ -41,7 +41,10 @@
         resultsTitle: $('results-title'), resultsSub: $('results-sub'),
         resPos: $('res-pos'), resTime: $('res-time'), resBest: $('res-best'), resFastest: $('res-fastest'),
         resultsList: $('results-list'),
-        loading: $('loading'), loadingStatus: $('loading-status')
+        loading: $('loading'), loadingStatus: $('loading-status'),
+        mapLabel: document.querySelector('.map-label'),
+        ohStars: $('oh-stars'), ohStarsTotal: $('oh-stars-total'),
+        ohEvK: $('oh-ev-k'), ohEvV: $('oh-ev-v')
       };
       this.speedoCtx = this.el.speedo.getContext('2d');
       this.mapCtx = this.el.minimap.getContext('2d');
@@ -83,6 +86,7 @@
     /* ---------- Mini harita arka planı ---------- */
     buildMinimapBg() {
       if (!this.mapStatic) return;
+      if (this.mapStatic.open) { this._buildOpenMinimapBg(this.mapStatic.open); return; }
       const tr = this.mapStatic.track;
       const N = tr.N, w = this.mapW, h = this.mapH, dpr = this.mapDpr;
       const cv = this.mapBg;
@@ -133,6 +137,73 @@
       c.fill();
     }
 
+    // Açık dünya mini haritası: tüm 1800 m harita, göl, yol türleri ve sprint kapıları.
+    _buildOpenMinimapBg(M) {
+      const w = this.mapW, h = this.mapH, dpr = this.mapDpr;
+      const cv = this.mapBg;
+      cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+      const c = cv.getContext('2d');
+      c.setTransform(dpr, 0, 0, dpr, 0, 0);
+      c.clearRect(0, 0, w, h);
+      const b = M.bounds;
+      const span = Math.max(b.maxX - b.minX, b.maxZ - b.minZ);
+      const pad = 6;
+      const scale = (w - pad * 2) / span;
+      const ox = (w - (b.maxX - b.minX) * scale) / 2 - b.minX * scale;
+      const oz = (h - (b.maxZ - b.minZ) * scale) / 2 - b.minZ * scale;
+      this.mapT = { scale: scale, ox: ox, oz: oz };
+
+      c.fillStyle = 'rgba(14, 22, 36, 0.6)';
+      roundRect(c, 0, 0, w, h, 6); c.fill();
+
+      if (M.water) {
+        c.beginPath();
+        c.arc(M.water.x * scale + ox, M.water.z * scale + oz, M.water.r * scale, 0, Math.PI * 2);
+        c.fillStyle = 'rgba(64, 128, 170, 0.85)'; c.fill();
+        c.lineWidth = 1.5; c.strokeStyle = 'rgba(150, 205, 230, 0.7)'; c.stroke();
+      }
+
+      const trace = function (rd) {
+        const pts = rd.pts, n = pts.length / 2;
+        c.beginPath();
+        for (let i = 0; i < n; i++) {
+          const x = pts[i * 2] * scale + ox, y = pts[i * 2 + 1] * scale + oz;
+          if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
+        }
+        if (rd.closed) c.closePath();
+      };
+      // Sıra: toprak → asfalt sokaklar → ana yollar (üstte kalsın)
+      const pass = [
+        { kind: 1, outer: 'rgba(40, 26, 14, 0.9)', inner: 'rgba(176, 132, 82, 0.95)', ow: 4.4, iw: 2.2 },
+        { kind: 0, outer: 'rgba(8, 12, 22, 0.9)', inner: 'rgba(170, 184, 208, 0.95)', ow: 4.8, iw: 2.6 },
+        { kind: 2, outer: 'rgba(8, 12, 22, 0.95)', inner: 'rgba(255, 196, 110, 0.98)', ow: 6.2, iw: 3.6 }
+      ];
+      c.lineJoin = 'round'; c.lineCap = 'round';
+      for (const p of pass) {
+        for (let k = 0; k < M.roads.length; k++) {
+          const rd = M.roads[k];
+          if (rd.kind !== p.kind) continue;
+          trace(rd);
+          c.strokeStyle = p.outer; c.lineWidth = p.ow; c.stroke();
+        }
+        for (let k = 0; k < M.roads.length; k++) {
+          const rd = M.roads[k];
+          if (rd.kind !== p.kind) continue;
+          trace(rd);
+          c.strokeStyle = p.inner; c.lineWidth = p.iw; c.stroke();
+        }
+      }
+
+      if (M.gates) {
+        for (let i = 0; i < M.gates.length; i++) {
+          const g = M.gates[i];
+          c.beginPath(); c.arc(g.x * scale + ox, g.z * scale + oz, 3.2, 0, Math.PI * 2);
+          c.fillStyle = '#35e0d0'; c.fill();
+          c.lineWidth = 1.4; c.strokeStyle = 'rgba(4, 20, 24, 0.9)'; c.stroke();
+        }
+      }
+    }
+
     drawMinimap(cars, player) {
       if (!this.mapT) return;
       const c = this.mapCtx, w = this.mapW, h = this.mapH, dpr = this.mapDpr;
@@ -140,18 +211,40 @@
       c.clearRect(0, 0, w, h);
       c.drawImage(this.mapBg, 0, 0, w, h);
       const T = this.mapT;
+      const M = this.mapStatic && this.mapStatic.open;
+      if (M) {
+        if (M.stars) {
+          for (let i = 0; i < M.stars.length; i++) {
+            const s = M.stars[i];
+            if (s.got) continue;
+            const x = s.x * T.scale + T.ox, y = s.z * T.scale + T.oz;
+            c.beginPath(); c.arc(x, y, 2.3, 0, Math.PI * 2);
+            c.fillStyle = '#ffd84a'; c.fill();
+            c.lineWidth = 1; c.strokeStyle = 'rgba(40, 26, 0, 0.85)'; c.stroke();
+          }
+        }
+        const tg = M.target;
+        if (tg && tg.active) {
+          const x = tg.x * T.scale + T.ox, y = tg.z * T.scale + T.oz;
+          this._targetPulse = (this._targetPulse || 0) + 0.6;
+          const r = 5 + Math.sin(this._targetPulse) * 1.8;
+          c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2);
+          c.lineWidth = 2.2; c.strokeStyle = '#4df0e0'; c.stroke();
+        }
+      }
+      const dotR = M ? 2.6 : 4, plR = M ? 3.8 : 5.2, haloR = M ? 5.6 : 7.2;
       for (const car of cars) {
         if (car === player) continue;
         const x = car.x * T.scale + T.ox, y = car.z * T.scale + T.oz;
-        c.beginPath(); c.arc(x, y, 4, 0, Math.PI * 2);
+        c.beginPath(); c.arc(x, y, dotR, 0, Math.PI * 2);
         c.fillStyle = U.hexToCss(car.colorHex);
         c.fill();
         c.lineWidth = 1.5; c.strokeStyle = 'rgba(4,8,16,0.85)'; c.stroke();
       }
       const px = player.x * T.scale + T.ox, pz = player.z * T.scale + T.oz;
-      c.beginPath(); c.arc(px, pz, 7.2, 0, Math.PI * 2);
+      c.beginPath(); c.arc(px, pz, haloR, 0, Math.PI * 2);
       c.fillStyle = 'rgba(255,255,255,0.18)'; c.fill();
-      c.beginPath(); c.arc(px, pz, 5.2, 0, Math.PI * 2);
+      c.beginPath(); c.arc(px, pz, plR, 0, Math.PI * 2);
       c.fillStyle = U.hexToCss(player.colorHex); c.fill();
       c.lineWidth = 2.2; c.strokeStyle = '#ffffff'; c.stroke();
     }
@@ -356,6 +449,9 @@
 
     updateTelemetry(d) {
       this.drawSpeedo(d.speedKmh, d.gear, d.boosting);
+      const vehicle = document.getElementById('vehicle-status');
+      const text = Math.round(d.rpm || 900) + ' DEV · YAKIT ' + (d.fuel || 0).toFixed(1) + ' L · HASAR ' + Math.round((d.damage || 0) * 100) + '%';
+      if (vehicle && vehicle.textContent !== text) vehicle.textContent = text;
       const st = this._telemetry;
       const pct = Math.round(U.clamp(d.nitro, 0, 1) * 100);
       if (pct !== st.pct) { st.pct = pct; this.el.nitroFill.style.width = pct + '%'; }
@@ -424,7 +520,7 @@
       this.el.btnMute.setAttribute('aria-label', m ? 'Sesi aç' : 'Sesi kapat');
     }
 
-    setMenuSelection(difficulty, laps, mode) {
+    setMenuSelection(difficulty, laps, mode, playMode) {
       document.querySelectorAll('[data-diff]').forEach(function (b) {
         b.classList.toggle('active', b.getAttribute('data-diff') === difficulty);
       });
@@ -436,6 +532,45 @@
           b.classList.toggle('active', b.getAttribute('data-mode') === mode);
         });
       }
+      if (playMode) {
+        document.querySelectorAll('[data-play]').forEach(function (b) {
+          b.classList.toggle('active', b.getAttribute('data-play') === playMode);
+        });
+      }
+    }
+
+    // Açık dünya HUD'u: yarış panelleri gizlenir, yıldız/etkinlik paneli ve harita etiketi değişir.
+    setOpenMode(on) {
+      document.body.classList.toggle('open-world', !!on);
+      if (this.el.mapLabel) this.el.mapLabel.textContent = on ? 'AÇIK DÜNYA HARİTASI' : 'PİST HARİTASI';
+      this._openInfoKey = '';
+    }
+
+    updateOpenInfo(info) {
+      const key = info.stars + '|' + info.totalStars + '|' + info.label + '|' + info.value;
+      if (key === this._openInfoKey) return;
+      this._openInfoKey = key;
+      if (this.el.ohStars) this.el.ohStars.textContent = String(info.stars);
+      if (this.el.ohStarsTotal) this.el.ohStarsTotal.textContent = '/' + info.totalStars;
+      if (this.el.ohEvK) this.el.ohEvK.textContent = info.label;
+      if (this.el.ohEvV) this.el.ohEvV.textContent = info.value;
+    }
+
+    renderOpenRecords(prog, meta) {
+      const box = this.el.menuRecords;
+      if (!prog || !meta) { box.innerHTML = ''; return; }
+      let stars = 0, traps = 0, sprints = 0;
+      for (let i = 0; i < prog.stars.length; i++) if (prog.stars[i]) stars++;
+      if (prog.traps) traps = Object.keys(prog.traps).length;
+      if (prog.sprints) sprints = Object.keys(prog.sprints).length;
+      const parts = [];
+      parts.push('<div class="rec"><span class="rec-k">YILDIZ</span><span class="rec-v">' + stars + ' / ' + meta.stars + '</span></div>');
+      parts.push('<div class="rec"><span class="rec-k">HIZ TUZAĞI REKORU</span><span class="rec-v">' + traps + ' / ' + meta.traps + '</span></div>');
+      parts.push('<div class="rec"><span class="rec-k">SPRINT</span><span class="rec-v">' + sprints + ' / ' + meta.sprints + '</span></div>');
+      if (!stars && !traps && !sprints) {
+        parts.push('<span class="rec-empty">Açık dünya seni bekliyor: sarı yıldızları topla, hız tuzağı rekoru kır, sprint kapılarından geç!</span>');
+      }
+      box.innerHTML = parts.join('');
     }
 
     renderRecords(records, difficulty) {

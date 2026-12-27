@@ -326,6 +326,7 @@
     batch(scene,new THREE.BoxGeometry(1,1,1),seatMat,seats,true);batch(scene,new THREE.BoxGeometry(1,1,1),seatMat,backs,true);
     batch(scene,new THREE.BoxGeometry(1,1,1),seatMat,people,true);batch(scene,new THREE.IcosahedronGeometry(1,1),seatMat,heads,true);
   }
+  NR.worldMicroMaps=surface;
   NR.resetWorldDetailCache=function(){
     if(micro){micro.normal.dispose();micro.rough.dispose();micro.stone.dispose();micro=null;}
     if(contact){if(contact.map)contact.map.dispose();contact.dispose();contact=null;}

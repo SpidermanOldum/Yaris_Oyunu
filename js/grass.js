@@ -13,13 +13,19 @@
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.9, side: THREE.DoubleSide });
     mat.onBeforeCompile = function (sh) {
       sh.uniforms.grassTime = time;
-      sh.vertexShader = 'uniform float grassTime;\nvarying float vH;\n' + sh.vertexShader.replace('#include <begin_vertex>', [
+      sh.uniforms.grassWind = NR.vegetationWind;
+      sh.uniforms.grassPlayer = NR.vegetationPlayer;
+      sh.vertexShader = 'uniform float grassTime, grassWind;\nuniform vec2 grassPlayer;\nvarying float vH;\n' + sh.vertexShader.replace('#include <begin_vertex>', [
         '#include <begin_vertex>',
         'vH = position.y / 0.42;',
         'vec2 root = instanceMatrix[3].xz;',
         'float wind = sin(grassTime * 2.1 + root.x * 0.35 + root.y * 0.27) + 0.5 * sin(grassTime * 4.3 + root.x * 1.3);',
-        'transformed.x += wind * 0.07 * vH * vH;',
-        'transformed.z += wind * 0.04 * vH * vH;'
+        'transformed.x += wind * (0.025 + grassWind * 0.12) * vH * vH;',
+        'transformed.z += wind * (0.015 + grassWind * 0.07) * vH * vH;',
+        'vec2 away = root - grassPlayer;',
+        'float bend = 1.0 - smoothstep(0.6, 2.4, length(away));',
+        'transformed.xz += away / max(0.1, length(away)) * bend * vH * 0.32;',
+        'transformed.y *= 1.0 - bend * 0.62;'
       ].join('\n'));
       sh.fragmentShader = 'varying float vH;\n' + sh.fragmentShader.replace('#include <color_fragment>',
         '#include <color_fragment>\ndiffuseColor.rgb *= 0.45 + 0.85 * vH;')

@@ -72,3 +72,147 @@ yerine ~150-180 çağrı ve ~230 bin üçgen):
 BİLGİSAYAR MODU tüm ayarlarıyla (bulanıklık, 2048 gölge, 512 yansıma,
 48 örnek güneş ışını, 2x çözünürlük) öncekiyle aynı kaldı.
 Kontrol: menü sağ altta "v1.4 MOBİL", konsolda "NİTRO ROTASI v1.4-mobil".
+
+v1.5 — AÇIK DÜNYA MODU (Forza tarzı keşif)
+Menüde en üstte MOD satırı eklendi: YARIŞ (eski hâli, 3 harita + zorluk + tur)
+ve AÇIK DÜNYA. AÇIK DÜNYA seçilince HARİTA/ZORLUK/TUR SAYISI satırları
+gizlenir, başlat düğmesi "AÇIK DÜNYAYA GİR" olur. Seçim kaydedilir.
+Harita: 1800 m × 1800 m, tamamen prosedürel tek açık dünya (yükleme birkaç saniye):
+- Çevre Yolu (çift şeritli halka otoyol), Gün Batımı Bulvarı, Göl Turu, Dağ Yolu
+  (kuzeyde virajlı tırmanış), Toprak Ralli (çamur rallisi), Havaalanı Pisti.
+- Şehir: 5×4 cadde ızgarası, ~40 pencereli bina, stadyum, lunapark (dönen
+  dönme dolap + fıskiyeli park), akaryakıt istasyonu.
+- Dağ köyü (evler), çiftlik (tarlalar, ahırlar, saman balyaları), havaalanı
+  (hangarlar, park hâlindeki uçak, rüzgâr gülleri), gözlem kulesi (yanıp sönen
+  ışık), deniz feneri, 4 yel değirmeni, 10 reklam panosu, ~1650 ağaç, ~200 sokak
+  lambası, sıcak hava balonları, bulutlar, göl (yüzme/yavaşlatır).
+- Trafik: halka yolda, göl çevresinde ve şehirde 10 adet hareketli sivil araç
+  (çarpışma + kıvılcım + ses). Binalar, ağaçlar, direkler, balonlar çarpışabilir;
+  harita kenarında 850 m yarıçap sınırı vardır.
+- Yüzey fiziği: asfalt / toprak (hafif kayma) / çimen (yavaş) / kum / su (çok yavaş).
+- Etkinlikler: 30 sarı yıldız topla (otomatik kayıt), 6 hız tuzağı (geçtiğin andaki
+  hızın; rekor kaydedilir), 3 sprint: Şehir Sprinti, Dağ Tırmanışı (112 sn), Göl Turu
+  (62 sn) — turkuaz kapıdan geçince başlar, turkuaz halka/ışık sütunu hedefleri
+  gösterir, süre dolarsa tekrar denenir.
+- HUD: sol üstte yıldız sayacı ve etkinlik durumu; sol altta tüm dünyayı gösteren
+  mini harita (yollar türüne göre renkli, göl, yıldızlar, sprint kapıları, hedef).
+- Duraklat/Yeniden Başlat/Ana Menü, R (yola dön → en yakın yola ışınlan), C (kamera),
+  telefonda dokunmatik kontroller aynen çalışır. Ana menüye dönünce yarış dünyası
+  yeniden kurulur; YARIŞ modu eskisi gibi çalışır.
+Kontrol: menü sağ altta "v1.5 AÇIK DÜNYA", konsolda "NİTRO ROTASI v1.5-açık-dünya".
+
+v2.0 — AAA GÖRSEL SÜRÜM (HDRI gökyüzü + gerçek GLB araç modelleri)
+Dışarıdan doğrulanmış, lisansı temiz modeller eklendi; hepsi oyun içinde
+ekran görüntüleriyle tek tek kontrol edildi (menü, yarış, açık dünya, boost).
+- Gökyüzü: Poly Haven "Belfast Sunset (Pure Sky)" HDRI'si (assets/sky/sunset.hdr,
+  4.6 MB) artık gerçek arka plan ve ortam ışığı (PMREM). Güneş alçalma anı,
+  gökyüzü kubbesi gizlenir; sis rengi HDRI'ye uyarlandı. (v3.0'da yerine
+  "Kloppenheim 06 (Pure Sky)" konuldu.)
+- Araçlar: "CarConcept" spor otomobil (213.347 üçgen) ve "1950s Toy Car" klasik
+  yarış arabası (91.331 üçgen) GLB olarak yüklenir; prosedürel araçlar hâlâ
+  yedek olarak durur (modeller gelmezse oyun bozulmaz).
+- LOD: bilgisayar modunda oyuncu tam modeli görür; rakipler ve telefon modu
+  aynı modellerin hafif LOD sürümünü kullanır (CarConcept 74.761, klasik 9.601
+  üçgen; 105 m ötesinde 8 yönlü sprite). Görsel fark neredeyse yok.
+- Bilgisayar modunda bloom (parlak ışık taşması) eklendi.
+- Bellek/sahne temizliği: yarış ↔ açık dünya geçişlerinde doku, malzeme ve
+  geometriler düzenli serbest bırakılır (açık dünya girişinde biriken sızıntı
+  büyük ölçüde giderildi; POM yol dokuları artık önbellekte tekrar kullanılır).
+- Lisans/atıf (menü altında ve bu dosyada):
+  • "CarConcept" © 2024 Darmstadt Graphics Group GmbH, Eric Chadwick — CC BY 4.0
+    (LOD sürümü meshoptimizer/gltf-transform ile derleme sırasında üretildi)
+  • "1950s Toy Car" — Guido Odendahl, Eric Chadwick — CC0
+  • "Belfast Sunset (Pure Sky)" — Dimitrios Savva, Greg Zaal, Jarod Guest,
+    Poly Haven — CC0
+  • three.js r159 — MIT
+Kontrol: menü sağ altta "v2.0 AAA GÖRSEL SÜRÜM", konsolda
+"NİTRO ROTASI v2.0 • HDRI gökyüzü + GLB araçlar: hazır".
+Yerel oynatma: index.html dosyasına çift tıklamak (file://) tarayıcı güvenliği
+yüzünden GLB/HDRI dosyalarını yükleyemez ve oyun eski prosedürel görünüme düşer.
+Zip'i bir klasöre çıkarıp OYNA.bat dosyasına çift tıklayın (Node.js gerekir):
+oyun http://localhost:8123 üzerinden açılır, HDRI + GLB yüklenir. GitHub Pages
+de http olduğu için aynı şekilde çalışır.
+
+v3.0 — SİNEMATİK GRAFİK SÜRÜMÜ (Forza tarzı görüntü yükseltmesi; efektler bilgisayar modunda)
+Araç modeli ve gökyüzü değişimiyle sınırlı kalmayan, oyun içi görüntünün
+tamamını etkileyen grafik yükseltmesi. Telefon modu hızlı kalır (yeni ağır
+efektler kapalı). Ekran görüntüleriyle menü, yarış, nitro, açık dünya ve
+telefon/bilgisayar modu geçişleri kontrol edildi.
+- Sinematik son işleme (post-fx, js/postfx.js): bilgisayar modunda tüm kalite
+  seviyelerinde açık. Tam ekran geçişte keskinleştirme, kontrast ve doygunluk
+  artışı, sıcak ışık / serin gölge renk düzenlemesi, köşe karartma (vinyet),
+  kenarlara doğru hafif kromatik sapma ve film greni. Telefon modunda kapalı.
+- Islak yansımalı asfalt: yol artık pürüzlülük haritasıyla (js/textures.js →
+  roadRough) çizilir; su birikintileri, lastik izleri ve ıslak lekeler gün
+  batımı gökyüzünü/ortamı yansıtır, asfalt ışıkta parlar. Pist ve açık dünya
+  asfaltında aynı sistem kullanılır. Bordürler, başlangıç çizgisi ve göl suyu
+  daha parlak yansımalı; açık dünya arazisine normal/roughness mikro detay
+  haritası eklendi.
+- Araç ışıkları (js/carlights.js): her araçta far ve stop lambaları parıltısı,
+  farların yola düşen sıcak ışık havuzu ve aracın altına yumuşak temas gölgesi.
+  Stop parıltısı frende büyür ve kızarır, nitroda turuncu tona döner ve hafif
+  titreşir. Parıltılar araç modelindeki gerçek lamba mesh'lerine hizalanır.
+  Trafik araçlarında yalnız stop parıltısı + temas gölgesi çizilir; telefon
+  modunda far parıltısı ve ışık havuzu atlanır (dolgu maliyeti).
+- Parlak araç boyası: GLB spor arabada vernikli boya (clearcoat 1, düşük
+  pürüzlülük, güçlü ortam yansıması) — gün batımı gökyüzü ve çevre gövdede
+  yansır.
+- Gökyüzü: Poly Haven "Kloppenheim 06 (Pure Sky)" HDRI'si (assets/sky/sunset.hdr,
+  4.5 MB; CC0) güneş yönü oyunun güneş ışını yönüne (-0.52, 0.10, -0.85)
+  döndürülerek yerleştirildi; sıcak altın saat ışığı asfalt, boya ve yansımalara
+  vurur. Ortam ışığı ve sis rengi yeni gökyüzüne uyarlandı. v2.0'daki Belfast
+  Sunset arka planı bununla değiştirildi.
+- Lisans/atıf güncellemesi (menü altında ve bu dosyada): Gökyüzü "Kloppenheim 06
+  (Pure Sky)" — Greg Zaal, Jarod Guest — Poly Haven (CC0). (v2.0'daki "Belfast
+  Sunset (Pure Sky)" — Dimitrios Savva, Greg Zaal, Jarod Guest — CC0 artık
+  kullanılmıyor.) Diğer atıflar (CarConcept CC BY 4.0, 1950s Toy Car CC0,
+  three.js MIT) aynen geçerli.
+- Telefon modu: post-fx, bloom ve hareket bulanıklığı kapalı kalır; ıslak
+  asfalt, temas gölgesi gibi ucuz efektler açık kalır. Menüden mod değiştirince
+  anında uygulanır.
+Kontrol: menü sağ altta "v3.0 SİNEMATİK GRAFİK SÜRÜM", konsolda
+"NİTRO ROTASI v3.0 • sinematik grafik (HDRI + ıslak asfalt + araç ışıkları + post-fx): hazır".
+
+v4.0 — DİNAMİK SİMÜLASYON
+Bu sürüm yalnızca görüntü filtresi değildir; hava, araç mekaniği, hasar ve
+trafik birbirini etkileyen sistemler olarak çalışır.
+- Gündüz-gece döngüsü: 8 gerçek dakikada 24 oyun saati. Güneş/ay ışığı,
+  gölgeler, sis ve ortam yansımasının şiddeti saate göre değişir.
+- Hava: açık, yağmur, fırtına ve kar. Otomatik hava 85 saniyelik evrelerle
+  değişir; yağış/bulut/rüzgâr yumuşak geçişlidir. Menü ve sürüş ekranından
+  hava ve saat sabitlenebilir veya otomatik döngü seçilebilir.
+- Yağmur asfaltı ıslatır ve pürüzlülüğünü azaltır; zemin zamanla kurur.
+  Islaklık ve kar oranı lastik tutuşunu, fren mesafesini ve virajı etkiler.
+  Kar yağışı görünür; zeminde biriken görsel kar örtüsü henüz yoktur.
+- Araçlar: kütle, motor tork eğrisi, gerçek mekanik devirden hesaplanan
+  6 otomatik vites, kısa vites geçişi güç kesintisi, hava direnci, eğim,
+  yuvarlanma direnci, motor freni, lastik aşınması ve yakıt tüketimi.
+- Süspansiyon: yay-sönümleyici gövde salınımı, gaz/frenle öne-arkaya yatış,
+  virajla yana yatış, tekerleklerin sınırlı bağımsız hareketi.
+- Hasar: çarpışma şiddeti motor gücünü ve fren etkinliğini azaltır.
+  Oyuncu kaportası darbe çevresinde deforme olur; diğer araçlarla paylaşılan
+  model geometrisi değiştirilmez. Tam yumuşak-gövde fiziği değildir.
+- Trafik: öndeki oyuncuyu/araçları algılar, takip mesafesi bırakır,
+  yağışta yavaşlar, şehir rotasındaki iki trafik ışığına uyar ve çarpışma
+  sonrası kısa süre bekler. Kamera dışında da güncellenir.
+- Ses: gerçek araç devri/vitesi motor sesini etkiler; yağmur, rüzgâr,
+  yüzeye bağlı sürüş sesi, gök gürültüsü ve mesafeyle zayıflayan konumsal
+  trafik motorları. Gerçek mekân akustiği/yankı simülasyonu yoktur.
+- Bitkiler ve bayraklar rüzgâr şiddetine göre sallanır. Pist çimleri
+  yakınındaki araca eğilerek tepki verir; kalıcı çamur/kar izi yoktur.
+- Gece farları: bilgisayarda oyuncunun spot ışığı, telefonda hafif zemin
+  ışığı. Gündüz far parıltısı kapatılır; ağır filtreler telefonda kapalıdır.
+  Yağış telefonda 220, bilgisayarda 850 parçacıkla çizilir.
+- HUD: saat/hava/tutuş, motor devri, yakıt ve hasar. Açık dünyada araç
+  dururken YOL YARDIMI düğmesine basıp 5 saniye beklemek yakıtı, lastikleri
+  ve hasarı yeniler; hareket etmek yardımı iptal eder.
+- Görüntü filtresi sadeleştirildi: kromatik sapma ve film greni kapatıldı,
+  aşırı keskinlik/doygunluk azaltıldı.
+Bu bir yarış/açık dünya sürüş oyunudur. Karakter, açlık/uyku, hayvanlar,
+mevsimler, ekonomi, ragdoll, kumaş/sıvı fiziği ve yapı yıkımı eklenmedi.
+Gerçek GI veya AAA/Forza eşdeğeri bir motor iddiası yoktur.
+Kontrol: menü sağ altta "v4.0 DİNAMİK SİMÜLASYON" yazmalıdır.
+GitHub Pages için ZIP'i çıkarıp içindeki index.html, js, css, assets ve
+vendor klasörlerini sitenin mevcut dosyalarının üzerine yükleyin; ZIP'in
+kendisini yüklemek siteyi güncellemez. Yerelde OYNA.bat ile HTTP üzerinden
+çalıştırın; index.html dosyasını doğrudan file:// ile açmayın.

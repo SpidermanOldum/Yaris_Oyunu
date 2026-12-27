@@ -354,7 +354,7 @@
       geo.setIndex(new THREE.BufferAttribute(idx, 1));
       if (this.cfg.elevation) geo.computeVertexNormals();
       const mat = new THREE.MeshStandardMaterial({
-        map: NR.Tex.asphalt(), roughness: 0.82, metalness: 0.0
+        map: NR.Tex.asphalt(), roughness: 1.0, roughnessMap: NR.Tex.roadRough(), metalness: 0.05, envMapIntensity: 1.3
       });
       const mesh = new THREE.Mesh(geo, mat);
       mesh.receiveShadow = true;
@@ -400,7 +400,7 @@
       geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
       geo.computeVertexNormals();
       const mat = new THREE.MeshStandardMaterial({
-        vertexColors: true, roughness: 0.72, metalness: 0.0, side: THREE.DoubleSide
+        vertexColors: true, roughness: 0.46, metalness: 0.04, envMapIntensity: 1.15, side: THREE.DoubleSide
       });
       const mesh = new THREE.Mesh(geo, mat);
       mesh.receiveShadow = true;
@@ -509,7 +509,7 @@
       geo.setIndex([0, 1, 2, 1, 3, 2]);
       geo.computeVertexNormals();
       const mat = new THREE.MeshStandardMaterial({
-        map: NR.Tex.checker(), roughness: 0.8, metalness: 0.0,
+        map: NR.Tex.checker(), roughness: 0.5, metalness: 0.05, envMapIntensity: 1.15,
         polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
       });
       const mesh = new THREE.Mesh(geo, mat);

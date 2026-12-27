@@ -1,0 +1,169 @@
+(function () {
+  'use strict';
+  const U = NR.U, P = NR.CFG.physics;
+  const ratios = [3.45, 2.32, 1.72, 1.34, 1.08, 0.88];
+  const profiles = {
+    hyper: [1420, 570, 0.32], wedge: [1360, 540, 0.30],
+    rally: [1250, 455, 0.38], gt: [1620, 590, 0.34], stock: [1550, 490, 0.44]
+  };
+
+  function reset(car) {
+    const p = profiles[car.def.style] || profiles.hyper;
+    car.mass = p[0]; car.engineTorque = p[1]; car.dragArea = p[2] * 2.1;
+    car.gear = 1; car.rpm = 900; car.shiftTimer = 0; car.fuel = 55;
+    car.damage = 0; car.tireWear = 0; car.damageCooldown = 0;
+    car.acceleration = 0; car.lateralAcceleration = 0; car.yawVelocity = 0;
+    car.suspension = { heave: 0, velocity: 0, pitch: 0, pitchV: 0, roll: 0, rollV: 0 };
+    repairVisual(car.visual);
+  }
+
+  function step(game, car, inp, dt) {
+    if (dt <= 0) return;
+    const fx = -Math.sin(car.yaw), fz = -Math.cos(car.yaw);
+    const rx = Math.cos(car.yaw), rz = -Math.sin(car.yaw);
+    let vf = car.vx * fx + car.vz * fz, vl = car.vx * rx + car.vz * rz;
+    const before = vf, speed = Math.abs(vf);
+    const surface = game._open ? game.openWorld.surfInfo(car.surf || 0) : null;
+    const dirt = surface ? surface.grip : game.track.cfg.theme === 'terrain' ? 0.72 : 1;
+    const climate = game.environment;
+    const weatherGrip = climate ? climate.grip : 1;
+    const mu = Math.max(0.25, dirt * weatherGrip * (1 - car.tireWear * 0.25));
+    car.traction = mu;
+    car.steer += U.clamp((inp.steer || 0) - car.steer, -P.steerRate * dt, P.steerRate * dt);
+    car.shiftTimer = Math.max(0, car.shiftTimer - dt);
+    car.damageCooldown = Math.max(0, car.damageCooldown - dt);
+    const wheelR = car.visual.wheelRadius || P.wheelRadius;
+    const throttle = car.fuel > 0 ? U.clamp(inp.throttle || 0, 0, 1) : 0;
+    const brake = U.clamp(inp.brake || 0, 0, 1), hb = !!inp.handbrake;
+    let rpm = Math.max(900, speed / wheelR * 9.5493 * ratios[car.gear - 1] * 3.4);
+    if (car.shiftTimer === 0) {
+      if (rpm > 6900 && car.gear < 6) { car.gear++; car.shiftTimer = 0.18; }
+      else if (rpm < 2400 && car.gear > 1) { car.gear--; car.shiftTimer = 0.14; }
+    }
+    rpm = Math.max(900 + throttle * Math.max(0, 1 - speed / 6) * 1900,
+      speed / wheelR * 9.5493 * ratios[car.gear - 1] * 3.4);
+    car.rpm = U.damp(car.rpm, Math.min(7800, rpm), 12, dt);
+    const torqueCurve = U.clamp(1 - Math.pow((car.rpm - 4500) / 5600, 2), 0.45, 1);
+    const driveForce = car.engineTorque * torqueCurve * ratios[car.gear - 1] * 3.4 * 0.88 / wheelR;
+    const engineHealth = 1 - car.damage * 0.68;
+    const power = car.power || 1;
+    let drive = car.shiftTimer > 0 ? 0 : driveForce / car.mass * throttle * power * engineHealth;
+    if (car.rpm > 7550) drive *= 0.2;
+    const limit = 9.81 * mu * (1.15 + speed * speed * 0.00008);
+    drive = Math.min(drive, limit);
+    if (car.boost && throttle > 0) drive = Math.min(limit * 1.22, drive + P.nitroAccel * engineHealth);
+    if (throttle && vf < -0.3) vf = Math.min(0, vf + 22 * mu * dt);
+    else vf += drive * dt;
+    if (brake) {
+      if (vf > 0.3) vf = Math.max(0, vf - Math.min(30 * (1 - car.damage * 0.3), limit * 1.9) * brake * dt);
+      else if (!throttle && car.fuel > 0) vf = Math.max(-P.reverseMax, vf - P.reverseAccel * brake * engineHealth * dt);
+    }
+    if (hb) vf -= Math.sign(vf) * Math.min(Math.abs(vf), P.handbrakeDecel * mu * dt);
+    let grade = 0;
+    if (game._open) grade = (game.openWorld.heightAt(car.x + fx * 2.5, car.z + fz * 2.5) - car.y) / 2.5;
+    else grade = game.track.gradeAt(car.s) * Math.cos(U.wrapAngle(car.yaw - game.track.yaw[car.idx]));
+    const aero = 0.5 * 1.225 * car.dragArea * vf * Math.abs(vf) / car.mass;
+    const rolling = Math.sign(vf) * Math.min(Math.abs(vf) / dt, 0.14 + (surface ? surface.drag * speed : 0));
+    vf -= (aero + rolling + (throttle === 0 ? 0.024 * vf : 0) + 9.81 * grade) * dt;
+    if (!throttle && !brake && Math.abs(vf) < 0.14) vf = 0;
+    const friction = (hb ? P.gripHandbrake : P.grip) * mu;
+    vl *= Math.exp(-friction * dt);
+    const wantedYaw = -car.steer * P.yawBase / (1 + speed / P.yawSpeedDiv) * Math.min(1, speed / 5) * Math.sign(vf);
+    const maxYaw = limit / Math.max(2, speed);
+    const yaw = U.clamp(wantedYaw * (hb ? 1.28 : 1), -maxYaw, maxYaw);
+    car.yawVelocity = U.damp(car.yawVelocity, yaw, 8 * mu, dt);
+    car.yaw += car.yawVelocity * dt;
+    car.vx = fx * vf + rx * vl; car.vz = fz * vf + rz * vl;
+    car.x += car.vx * dt; car.z += car.vz * dt;
+    car.vf = vf; car.vl = vl; car.speed = Math.hypot(car.vx, car.vz);
+    car.slip = Math.abs(vl) + Math.max(0, Math.abs(wantedYaw) * speed - limit) * 0.45;
+    car.acceleration = (vf - before) / dt;
+    car.lateralAcceleration = car.yawVelocity * vf;
+    car.braking = brake > 0.1 && vf > 0.3 || hb && speed > 0.8;
+    car.handbrake = hb; car.throttle = throttle;
+    car.fuel = Math.max(0, car.fuel - dt * (0.0005 + throttle * (car.rpm / 7000) * 0.011 + (car.boost ? 0.014 : 0)));
+    car.tireWear = Math.min(1, car.tireWear + dt * car.slip * speed * 0.0000015);
+  }
+
+  function spring(s, key, velocityKey, target, stiffness, damping, dt) {
+    s[velocityKey] += ((target - s[key]) * stiffness - s[velocityKey] * damping) * dt;
+    s[key] += s[velocityKey] * dt;
+  }
+
+  function suspend(car, ground, time, dt, snap, rough) {
+    const s = car.suspension, v = car.visual;
+    if (snap) { s.heave = 0; s.velocity = 0; s.pitch = 0; s.pitchV = 0; s.roll = 0; s.rollV = 0; }
+    else {
+      const h = rough * Math.sin(car.x * 1.7 + car.z * 2.3) * Math.min(1, car.speed / 12);
+      const sub = Math.max(1, Math.ceil(dt / 0.012)), d = dt / sub;
+      for (let i = 0; i < sub; i++) {
+        spring(s, 'heave', 'velocity', h, 120, 14, d);
+        spring(s, 'pitch', 'pitchV', U.clamp(car.acceleration * 0.0035, -0.085, 0.06), 85, 11, d);
+        spring(s, 'roll', 'rollV', U.clamp(car.lateralAcceleration * 0.004, -0.09, 0.09), 95, 12, d);
+      }
+    }
+    v.body.position.y = s.heave;
+    v.body.rotation.x = s.pitch; v.body.rotation.z = s.roll;
+    for (const w of v.wheels) {
+      if (w.restY === undefined) w.restY = w.pivot.position.y;
+      const travel = -s.heave + (w.front ? -1 : 1) * s.pitch * 1.25 + Math.sign(w.pivot.position.x) * s.roll * 0.8;
+      w.pivot.position.y = w.restY + U.clamp(travel, -0.12, 0.12);
+    }
+  }
+
+  function repairVisual(v) {
+    if (!v) return;
+    if (v.damageMeshes) for (const m of v.damageMeshes) {
+      m.geometry.attributes.position.array.set(m.userData.undamaged);
+      m.geometry.attributes.position.needsUpdate = true;
+      m.geometry.computeVertexNormals();
+      m.geometry.computeBoundingSphere();
+    }
+    if (v.paintMat && v.paintRoughness !== undefined) v.paintMat.roughness = v.paintRoughness;
+  }
+
+  function impact(game, car, speed, x, z, nx, nz) {
+    if (speed < 3 || car.damageCooldown > 0) return;
+    car.damageCooldown = 0.22;
+    car.damage = Math.min(1, car.damage + (speed - 2) * (speed - 2) * 0.00028);
+    car.suspension.velocity += Math.min(1.2, speed * 0.028);
+    if (!car.isPlayer) return;
+    const v = car.visual;
+    if (!v.damageMeshes) {
+      v.damageMeshes = [];
+      for (const m of v.body.children) {
+        if (!m.isMesh || !m.material.isMeshStandardMaterial || m.material.transparent || !m.geometry.attributes.position) continue;
+        if (v.glb === 'gt' && !/paint/i.test(m.material.name || '') && m.material !== v.paintMat) continue;
+        m.geometry = m.geometry.clone(); m.geometry.userData.shared = false;
+        m.userData.undamaged = new Float32Array(m.geometry.attributes.position.array);
+        v.damageMeshes.push(m);
+        if (!v.ownedGeos) v.ownedGeos = [];
+        v.ownedGeos.push(m.geometry);
+      }
+      if (v.paintMat) v.paintRoughness = v.paintMat.roughness;
+    }
+    v.group.updateMatrixWorld(true);
+    const world = new THREE.Vector3(x, game._groundOf(car) + 0.65, z);
+    const push = new THREE.Vector3(nx, 0, nz), q = new THREE.Quaternion();
+    const dent = Math.min(0.32, speed * 0.009);
+    for (const m of v.damageMeshes) {
+      const local = m.worldToLocal(world.clone());
+      m.getWorldQuaternion(q); q.invert();
+      const direction = push.clone().applyQuaternion(q);
+      const a = m.geometry.attributes.position, original = m.userData.undamaged;
+      for (let i = 0; i < a.count; i++) {
+        const k = i * 3, dx = a.array[k] - local.x, dy = a.array[k + 1] - local.y, dz = a.array[k + 2] - local.z;
+        const falloff = Math.max(0, 1 - Math.sqrt(dx * dx + dy * dy + dz * dz) / 1.65);
+        if (!falloff) continue;
+        const amount = dent * falloff * falloff;
+        a.array[k] = U.clamp(a.array[k] + direction.x * amount, original[k] - 0.65, original[k] + 0.65);
+        a.array[k + 1] = U.clamp(a.array[k + 1] + direction.y * amount, original[k + 1] - 0.3, original[k + 1] + 0.3);
+        a.array[k + 2] = U.clamp(a.array[k + 2] + direction.z * amount, original[k + 2] - 0.65, original[k + 2] + 0.65);
+      }
+      a.needsUpdate = true; m.geometry.computeVertexNormals(); m.geometry.computeBoundingSphere();
+    }
+    if (v.paintMat) v.paintMat.roughness = U.lerp(v.paintRoughness, 0.65, car.damage);
+  }
+
+  NR.VehiclePhysics = { reset: reset, step: step, suspend: suspend, impact: impact, repairVisual: repairVisual };
+})();

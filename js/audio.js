@@ -10,7 +10,6 @@
       this.muted = false;
       this.volume = 0.5;
       this.lastGear = 1;
-      this.gearBounds = [0, 45, 85, 125, 170, 225, 360];
     }
 
     _makeNoise(ctx, seconds) {
@@ -81,6 +80,14 @@
         nsSrc.connect(nsFilter); nsFilter.connect(this.nitroGain); this.nitroGain.connect(this.master);
         nsSrc.start();
 
+        const rainSrc = ctx.createBufferSource(); rainSrc.buffer = noiseBuf; rainSrc.loop = true;
+        const rainFilter = ctx.createBiquadFilter(); rainFilter.type = 'lowpass'; rainFilter.frequency.value = 3200;
+        this.rainGain = ctx.createGain(); this.rainGain.gain.value = 0;
+        rainSrc.connect(rainFilter); rainFilter.connect(this.rainGain); this.rainGain.connect(this.master); rainSrc.start();
+        const roadSrc = ctx.createBufferSource(); roadSrc.buffer = noiseBuf; roadSrc.loop = true;
+        this.roadFilter = ctx.createBiquadFilter(); this.roadFilter.type = 'bandpass'; this.roadFilter.frequency.value = 220;
+        this.roadGain = ctx.createGain(); this.roadGain.gain.value = 0;
+        roadSrc.connect(this.roadFilter); this.roadFilter.connect(this.roadGain); this.roadGain.connect(this.master); roadSrc.start();
         this.ready = true;
       } catch (e) {
         console.warn('Ses başlatılamadı:', e);
@@ -116,14 +123,10 @@
       const speed = p.speed || 0;
       const throttle = U.clamp(p.throttle || 0, 0, 1);
       const kmh = Math.abs(speed) * 3.6;
-      let gear = 1;
-      for (let i = 1; i < this.gearBounds.length - 1; i++) {
-        if (kmh >= this.gearBounds[i]) gear = i + 1;
-      }
-      const lo = this.gearBounds[Math.min(gear, 6) - 1];
-      const hi = this.gearBounds[Math.min(gear, 6)];
-      const rpm = U.clamp((kmh - lo) / (hi - lo), 0, 1);
+      const gear = p.gear || 1;
+      const rpm = U.clamp(((p.rpm || 900) - 900) / 6700, 0, 1);
       const active = !!p.active;
+      if (!active) { this.silenceTraffic(); this.updateWeather(0, 0, false); }
       // Dururken gaz vermek de devri yükseltsin (kalkış öncesi heyecan)
       const rev = active ? (Math.abs(speed) < 1 ? throttle * 0.72 : Math.max(0.16, rpm)) : 0;
       const freq = 46 + rev * 128;
@@ -132,11 +135,13 @@
       this.engOscs[1].frequency.setTargetAtTime(freq * 0.5, t, 0.045);
       this.engOscs[2].frequency.setTargetAtTime(freq * 1.008 + 1.2, t, 0.045);
       this.engFilter.frequency.setTargetAtTime(360 + rev * 1500 + throttle * 650, t, 0.06);
-      const vol = active ? (0.032 + throttle * 0.05 + rev * 0.02) : 0;
+      const vol = active && p.fuel !== 0 ? (0.032 + throttle * 0.05 + rev * 0.02) : 0;
+      this.roadGain.gain.setTargetAtTime(active ? Math.min(0.14, speed * 0.0015) * (p.surface ? 1.5 : 0.7) : 0, t, 0.1);
+      this.roadFilter.frequency.setTargetAtTime(p.surface === 3 ? 900 : p.surface ? 480 : 180, t, 0.1);
       this.engGain.gain.setTargetAtTime(vol, t, 0.09);
 
       const sf = U.clamp(speed / 80, 0, 1);
-      this.windGain.gain.setTargetAtTime(active ? sf * sf * 0.17 : 0, t, 0.15);
+      this.windGain.gain.setTargetAtTime(active ? sf * sf * 0.17 + (this.weatherWind || 0) * 0.055 : 0, t, 0.15);
       this.windFilter.frequency.setTargetAtTime(500 + sf * 700, t, 0.15);
 
       const slip = p.slip || 0;
@@ -148,6 +153,43 @@
         this._tone(170, 0.07, 'triangle', 0.05, 0, 110);
       }
       this.lastGear = gear;
+    }
+
+    updateWeather(rain, wind, active) {
+      if (!this.ready) return;
+      this.weatherWind = active ? wind : 0;
+      this.rainGain.gain.setTargetAtTime(active ? rain * 0.14 : 0, this.ctx.currentTime, 0.3);
+    }
+
+    thunder() {
+      this._noise(2.4, 0.24, 'lowpass', 160, 0.5, 45);
+    }
+
+    trafficVoice(id, x, z, speed, camera, dt) {
+      if (!this.ready) return;
+      if (!this.trafficVoices) this.trafficVoices = new Map();
+      let v = this.trafficVoices.get(id);
+      const distance = Math.hypot(x - camera.position.x, z - camera.position.z);
+      if (!v && distance > 65) return;
+      if (!v) {
+        const o = this.ctx.createOscillator(), g = this.ctx.createGain(), p = this.ctx.createPanner();
+        o.type = 'sawtooth'; g.gain.value = 0;
+        p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = 4; p.maxDistance = 100; p.rolloffFactor = 1.4;
+        o.connect(g); g.connect(p); p.connect(this.master); o.start();
+        v = { o: o, g: g, p: p }; this.trafficVoices.set(id, v);
+      }
+      const t = this.ctx.currentTime;
+      v.o.frequency.setTargetAtTime(35 + speed * 2.2, t, 0.1);
+      v.g.gain.setTargetAtTime(distance < 65 && dt > 0 ? 0.018 : 0, t, 0.1);
+      v.p.positionX.setValueAtTime(x, t); v.p.positionY.setValueAtTime(0.5, t); v.p.positionZ.setValueAtTime(z, t);
+      const listener = this.ctx.listener, forward = new THREE.Vector3(); camera.getWorldDirection(forward);
+      listener.positionX.setValueAtTime(camera.position.x, t); listener.positionY.setValueAtTime(camera.position.y, t); listener.positionZ.setValueAtTime(camera.position.z, t);
+      listener.forwardX.setValueAtTime(forward.x, t); listener.forwardY.setValueAtTime(forward.y, t); listener.forwardZ.setValueAtTime(forward.z, t);
+      listener.upX.setValueAtTime(0, t); listener.upY.setValueAtTime(1, t); listener.upZ.setValueAtTime(0, t);
+    }
+
+    silenceTraffic() {
+      if (this.trafficVoices) for (const v of this.trafficVoices.values()) v.g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
     }
 
     _tone(freq, dur, type, vol, when, slideTo) {

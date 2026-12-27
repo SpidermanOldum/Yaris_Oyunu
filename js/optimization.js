@@ -10,7 +10,7 @@
     const groups = new Map();
     for (const m of parent.children.slice()) {
       if (!m.isMesh || m.isInstancedMesh || m.children.length || Array.isArray(m.material) ||
-          m.material.transparent || m.userData.occluder || !m.visible || !m.geometry.attributes.position ||
+          m.material.transparent || m.userData.occluder || m.userData.noBatch || !m.visible || !m.geometry.attributes.position ||
           !m.geometry.attributes.normal || m.onBeforeRender !== THREE.Object3D.prototype.onBeforeRender) continue;
       const key = m.material.uuid + '/' + m.castShadow + '/' + m.receiveShadow;
       if (!groups.has(key)) groups.set(key, []);
@@ -262,7 +262,16 @@
     return tex;
   }
 
+  NR.makeCarSprite = function (def) {
+    const tex = carAtlas(def).clone();
+    tex.repeat.set(1 / 8, 1); tex.needsUpdate = true; tex.userData.worldOwned = true;
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, alphaTest: 0.4, depthWrite: true, transparent: false }));
+    sprite.position.y = 0.65; sprite.scale.set(6.1, 6.1, 1);
+    return sprite;
+  };
+
   NR.optimizeCar = function (visual, def, isPlayer) {
+    if (visual.preOptimized) return;
     batchChildren(visual.body, true);
     for (const wheel of visual.wheels) batchChildren(wheel.spinner, true);
     if (isPlayer) return;
@@ -280,10 +289,7 @@
     box(1.38, 0.08, 1.5, 0, 1.22, 0.3, paint);
     for (const x of [-0.91, 0.91]) for (const z of [-1.4, 1.4]) box(0.27, 0.6, 0.65, x, 0.35, z, rubber);
     batchChildren(low, true);
-    const tex = carAtlas(def).clone();
-    tex.repeat.set(1 / 8, 1); tex.needsUpdate = true;
-    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, alphaTest: 0.4, depthWrite: true, transparent: false }));
-    sprite.position.y = 0.65; sprite.scale.set(6.1, 6.1, 1);
+    const sprite = NR.makeCarSprite(def), tex = sprite.material.map;
     root.add(low, sprite);
     low.visible = false; sprite.visible = false;
     const rel = new THREE.Vector3();

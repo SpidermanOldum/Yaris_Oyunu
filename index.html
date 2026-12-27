@@ -7,7 +7,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="description" content="NİTRO ROTASI — Three.js ile geliştirilmiş, tamamen prosedürel 3B tarayıcı yarış oyunu.">
+  <meta name="description" content="NİTRO ROTASI — dinamik gündüz-gece, hava durumu, vites, lastik tutuşu, süspansiyon, yakıt, araç hasarı ve tepkili trafik içeren 3B yarış ve açık dünya oyunu.">
   <title>NİTRO ROTASI — 3B Yarış Oyunu</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b1224'/%3E%3Cpath d='M10 44 26 16h10L20 44z' fill='%23ff6a1a'/%3E%3Cpath d='M28 44 44 16h10L38 44z' fill='%23ffb347'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="css/style.css">
@@ -19,6 +19,11 @@
   <!-- ============ HUD ============ -->
   <div id="hud">
     <div class="hud-left">
+      <div id="open-hud" class="panel">
+        <div class="oh-row"><span class="oh-k">YILDIZ</span><span class="oh-v"><span id="oh-stars">0</span><span id="oh-stars-total" class="oh-total">/30</span></span></div>
+        <div class="oh-sep"></div>
+        <div class="oh-ev"><div class="oh-k" id="oh-ev-k">DURUM</div><div class="oh-v oh-ev-v" id="oh-ev-v">Serbest sürüş</div></div>
+      </div>
       <div class="hud-corner">
         <div class="panel pos-panel">
           <div class="pos-label">SIRA</div>
@@ -60,7 +65,7 @@
 
     <div class="hud-bottom-left panel map-wrap">
       <canvas id="minimap"></canvas>
-      <div class="map-label">PİST HARİTASI</div>
+      <div class="map-label" id="map-label">PİST HARİTASI</div>
     </div>
 
     <div class="hud-bottom-right">
@@ -68,9 +73,11 @@
         <div class="nitro-head"><span class="nitro-label">NİTRO</span><span class="nitro-hint">SHIFT ile bas</span></div>
         <div class="nitro-track"><div id="nitro-fill"></div></div>
       </div>
+      <div id="vehicle-status" aria-live="off"></div>
       <div class="speedo-wrap"><canvas id="speedo"></canvas></div>
     </div>
 
+    <div class="environment-hud"><span id="environment-status"></span><div class="environment-selects"><select data-environment="weather" aria-label="Hava durumu"><option value="auto">Dinamik hava</option><option value="clear">Açık</option><option value="rain">Yağmur</option><option value="storm">Fırtına</option><option value="snow">Kar</option></select><select data-environment="timeOfDay" aria-label="Günün saati"><option value="cycle">Gündüz-gece döngüsü</option><option value="6">Şafak</option><option value="12">Öğle</option><option value="17">Gün batımı</option><option value="23">Gece</option></select></div><button id="btn-service" type="button">YOL YARDIMI · 5 SN</button></div>
     <div id="wrong-way">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H4a8 8 0 1 0 8-7z"/></svg>
       TERS YÖN!
@@ -109,13 +116,20 @@
   <section id="screen-menu" class="screen menu-screen active">
     <div class="menu-content">
       <div class="menu-brand">
-        <div class="kicker"><span class="k-dot"></span> GÜN BATIMI GRAND PRIX <span class="k-sep">•</span> 3B YARIŞ</div>
+        <div class="kicker"><span class="k-dot"></span> GÜN BATIMI GRAND PRIX <span class="k-sep">•</span> YARIŞ &amp; AÇIK DÜNYA</div>
         <h1 class="logo"><span class="logo-1">NİTRO</span><span class="logo-2">ROTASI</span></h1>
-        <p class="tagline">Virajları kolla, drift at, nitro biriktir. <strong>6 sürücü, tek şampiyon.</strong></p>
+        <p class="tagline">Virajları kolla, drift at, nitro biriktir. <strong>Yarış pistinde şampiyon ol ya da açık dünyayı keşfet.</strong></p>
       </div>
 
       <div class="menu-options">
-        <div class="opt-row world-option">
+        <div class="opt-row">
+          <div class="opt-label">MOD</div>
+          <div class="chips" role="group" aria-label="Oyun modu">
+            <button class="chip active" type="button" data-play="race" title="6 araçlı, 3 turluk klasik pist yarışı">YARIŞ</button>
+            <button class="chip" type="button" data-play="open" title="Forza tarzı açık dünya: şehir, dağ, göl, ralli, havaalanı; yıldız, hız tuzağı ve sprintler">AÇIK DÜNYA</button>
+          </div>
+        </div>
+        <div class="opt-row world-option race-only">
           <label class="opt-label" for="map-select">HARİTA</label>
           <select id="map-select" class="world-select">
             <option value="circuit">Gün Batımı Pisti</option>
@@ -131,10 +145,10 @@
             <option value="wedge">Mavi Kama · Süper spor</option>
             <option value="rally">Vadi Ralli · Ralli</option>
             <option value="gt">Zümrüt GT · Grand tourer</option>
-            <option value="stock">Mor Klasik · Klasik yarış</option>
+            <option value="stock">Efsane Klasik · Klasik yarış</option>
           </select>
         </div>
-        <div class="opt-row">
+        <div class="opt-row race-only">
           <div class="opt-label">ZORLUK</div>
           <div class="chips" role="group" aria-label="Zorluk seviyesi">
             <button class="chip" type="button" data-diff="easy">KOLAY</button>
@@ -142,7 +156,7 @@
             <button class="chip" type="button" data-diff="hard">ZOR</button>
           </div>
         </div>
-        <div class="opt-row">
+        <div class="opt-row race-only">
           <div class="opt-label">TUR SAYISI</div>
           <div class="chips" role="group" aria-label="Tur sayısı">
             <button class="chip" type="button" data-laps="2">2 TUR</button>
@@ -157,8 +171,9 @@
             <button class="chip active" type="button" data-mode="pc" title="Tam kalite: yüksek çözünürlük, gölge, yansıma ve güneş ışınları">BİLGİSAYAR MODU</button>
           </div>
         </div>
+        <div class="opt-row environment-options"><div class="opt-label">DÜNYA</div><div class="environment-selects"><select data-environment="weather" aria-label="Hava durumu"><option value="auto">Dinamik hava</option><option value="clear">Açık</option><option value="rain">Yağmur</option><option value="storm">Fırtına</option><option value="snow">Kar</option></select><select data-environment="timeOfDay" aria-label="Günün saati"><option value="cycle">Gündüz-gece döngüsü</option><option value="6">Şafak</option><option value="12">Öğle</option><option value="17">Gün batımı</option><option value="23">Gece</option></select></div></div>
         <button id="btn-start" class="btn-primary" type="button">
-          <span>YARIŞA BAŞLA</span>
+          <span id="btn-start-label">YARIŞA BAŞLA</span>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h14m-6-7 7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
         <button id="btn-fs-menu" class="btn-ghost touch-only fs-only" type="button">TAM EKRANDA OYNA</button>
@@ -185,9 +200,10 @@
         </div>
       </div>
 
-      <div class="menu-foot">İpucu: Drift yaparak nitro doldur, düzlükte bas. Nitro ile 280 km/sa üzerine çıkabilirsin.</div>
+      <div class="menu-foot">İpucu: Drift yaparak nitro doldur, düzlükte bas. Açık dünyada sarı yıldızları topla, hız tuzağı rekoru kır, turkuaz sprint kapılarından geç!</div>
+      <div class="menu-foot menu-credits">Araç modelleri: “CarConcept” © 2024 Darmstadt Graphics Group GmbH, Eric Chadwick (CC BY 4.0) • “1950s Toy Car” Guido Odendahl, Eric Chadwick (CC0) • Gökyüzü: “Kloppenheim 06 (Pure Sky)” Greg Zaal, Jarod Guest — Poly Haven (CC0).</div>
     </div>
-    <div class="menu-corner">NİTRO ROTASI • v1.4 MOBİL • TAMAMEN PROSEDÜREL 3B DENEYİM</div>
+    <div class="menu-corner">NİTRO ROTASI • v4.0 DİNAMİK SİMÜLASYON • HAVA + FİZİK + HASAR</div>
   </section>
 
   <!-- ============ Duraklatma ============ -->
@@ -195,7 +211,7 @@
     <div class="modal panel">
       <div class="kicker">MOLA</div>
       <h2>DURAKLATILDI</h2>
-      <p class="modal-sub">Nefeslen, lastikleri soğut. Yarış seni bekliyor.</p>
+      <p class="modal-sub">Nefeslen, lastikleri soğut. Yolculuk seni bekliyor.</p>
       <div class="modal-btns">
         <button id="btn-resume" class="btn-primary" type="button">DEVAM ET</button>
         <button id="btn-restart-pause" class="btn-ghost" type="button">YENİDEN BAŞLAT</button>
@@ -241,6 +257,7 @@
   </noscript>
 
   <script src="vendor/three.min.js"></script>
+  <script src="vendor/three-addons.min.js"></script>
   <script src="js/config.js"></script>
   <script src="js/worlds.js"></script>
   <script src="js/utils.js"></script>
@@ -254,13 +271,21 @@
   <script src="js/optimization.js"></script>
   <script src="js/motionblur.js"></script>
   <script src="js/godrays.js"></script>
+  <script src="js/bloom.js"></script>
+  <script src="js/postfx.js"></script>
   <script src="js/car.js"></script>
   <script src="js/hypercar.js"></script>
   <script src="js/carpbr.js"></script>
+  <script src="js/assets.js"></script>
+  <script src="js/glbcar.js"></script>
+  <script src="js/carlights.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/effects.js"></script>
   <script src="js/smoke.js"></script>
   <script src="js/hud.js"></script>
+  <script src="js/openworld.js"></script>
+  <script src="js/vehiclephysics.js"></script>
+  <script src="js/environment.js"></script>
   <script src="js/game.js"></script>
   <script src="js/main.js"></script>
 </body>

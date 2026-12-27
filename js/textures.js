@@ -11,7 +11,7 @@
 
   function toTexture(canvas, opts) {
     opts = opts || {};
-    const tex = new THREE.CanvasTexture(canvas);
+    const tex = new THREE.CanvasTexture(canvas); tex.userData.worldOwned = true;
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.wrapS = opts.wrapS === undefined ? THREE.RepeatWrapping : opts.wrapS;
     tex.wrapT = opts.wrapT === undefined ? THREE.RepeatWrapping : opts.wrapT;
@@ -248,7 +248,7 @@
     g.addColorStop(0.7, 'rgba(255,255,255,0.25)');
     g.addColorStop(1, 'rgba(255,255,255,0)');
     x.fillStyle = g; x.fillRect(0, 0, S, S);
-    const tex = new THREE.CanvasTexture(c);
+    const tex = new THREE.CanvasTexture(c); tex.userData.worldOwned = true;
     tex.colorSpace = THREE.NoColorSpace;
     return tex;
   };
@@ -366,6 +366,67 @@
     x.strokeStyle = 'rgba(255,255,255,0.25)'; x.lineWidth = 4;
     x.strokeRect(2, 2, W - 4, H - 4);
     return toTexture(c, { wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping });
+  };
+
+  /* ---------- Islak asfalt pürüzlülük haritası (gün batımı sonrası yol: su birikintileri gökyüzünü yansıtır) ---------- */
+  // Dünyalar arasında paylaşılır (worldOwned değil); ilk kullanımda üretilip önbellekte kalır.
+  let roadRoughCache = null;
+  T.roadRough = function () {
+    if (roadRoughCache) return roadRoughCache;
+    const W = 256, H = 1024, c = make(W, H), x = c.getContext('2d');
+    const rnd = NR.U.rng(20261);
+    x.fillStyle = 'rgb(200,200,200)';
+    x.fillRect(0, 0, W, H);
+    // Geniş ıslak/kuru lekeler (dikeyde dikişsiz: ±H kopyaları)
+    for (let i = 0; i < 30; i++) {
+      const px = rnd() * W, py = rnd() * H, rx = 18 + rnd() * 50, ry = 40 + rnd() * 120;
+      const wet = rnd() > 0.35;
+      const v = wet ? 124 + Math.floor(rnd() * 56) : 210 + Math.floor(rnd() * 18);
+      for (const oy of [-H, 0, H]) {
+        x.save(); x.translate(px, py + oy); x.scale(rx, ry);
+        const g = x.createRadialGradient(0, 0, 0.15, 0, 0, 1);
+        g.addColorStop(0, 'rgba(' + v + ',' + v + ',' + v + ',0.55)');
+        g.addColorStop(1, 'rgba(' + v + ',' + v + ',' + v + ',0)');
+        x.fillStyle = g; x.beginPath(); x.arc(0, 0, 1, 0, Math.PI * 2); x.fill(); x.restore();
+      }
+    }
+    // Lastik izleri boyunca ince ıslak parlaklık
+    for (const lx of [66, 104, 152, 190]) {
+      const g = x.createLinearGradient(lx - 26, 0, lx + 26, 0);
+      g.addColorStop(0, 'rgba(150,150,150,0)'); g.addColorStop(0.5, 'rgba(138,138,138,0.5)'); g.addColorStop(1, 'rgba(150,150,150,0)');
+      x.fillStyle = g; x.fillRect(lx - 26, 0, 52, H);
+    }
+    // Belirgin su birikintileri: düşük pürüzlülük → yumuşak gökyüzü yansıması
+    for (let i = 0; i < 13; i++) {
+      const px = 26 + rnd() * (W - 52), py = rnd() * H, rx = 14 + rnd() * 26, ry = 44 + rnd() * 96;
+      const v = 48 + Math.floor(rnd() * 38);
+      for (const oy of [-H, 0, H]) {
+        x.save(); x.translate(px, py + oy); x.scale(rx, ry);
+        const g = x.createRadialGradient(0, 0, 0.2, 0, 0, 1);
+        g.addColorStop(0, 'rgba(' + v + ',' + v + ',' + v + ',0.85)');
+        g.addColorStop(0.6, 'rgba(' + v + ',' + v + ',' + v + ',0.56)');
+        g.addColorStop(1, 'rgba(' + v + ',' + v + ',' + v + ',0)');
+        x.fillStyle = g; x.beginPath(); x.arc(0, 0, 1, 0, Math.PI * 2); x.fill(); x.restore();
+      }
+    }
+    // İnce asfalt taneleri (parlaklık kırılması)
+    for (let i = 0; i < 9000; i++) {
+      const px = rnd() * W, py = rnd() * H, s = 1 + rnd() * 2.2;
+      const v = 180 + Math.floor(rnd() * 60);
+      x.fillStyle = 'rgba(' + v + ',' + v + ',' + v + ',0.35)';
+      x.fillRect(px, py, s, s * 1.6);
+    }
+    // Kenar olukları: bordüre yakın ıslak bant
+    const eg = x.createLinearGradient(0, 0, W, 0);
+    eg.addColorStop(0, 'rgba(86,86,86,0.85)'); eg.addColorStop(0.1, 'rgba(86,86,86,0)');
+    eg.addColorStop(0.9, 'rgba(86,86,86,0)'); eg.addColorStop(1, 'rgba(86,86,86,0.85)');
+    x.fillStyle = eg; x.fillRect(0, 0, W, H);
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = THREE.ClampToEdgeWrapping; t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = Math.min(8, NR.maxAniso || 4);
+    t.repeat.set(1, 0.5);   // desen 28 m'de bir tekrarlanır (asfalt dokusu 14 m)
+    roadRoughCache = t;
+    return t;
   };
 
   NR.Tex = T;

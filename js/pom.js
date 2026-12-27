@@ -7,7 +7,9 @@
     pomFar: { value: 26 }        // efektin söndüğü mesafe (m)
   };
 
+  let heightCache = null, noiseCache = null;
   function heightTex() {
+    if (heightCache) return heightCache;
     const S = 512, c = document.createElement('canvas'); c.width = c.height = S;
     const x = c.getContext('2d'), rnd = NR.U.rng(4242);
     x.fillStyle = '#202020'; x.fillRect(0, 0, S, S);
@@ -25,6 +27,7 @@
     const t = new THREE.CanvasTexture(c);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = 8;
+    heightCache = t;
     return t;
   }
 
@@ -35,6 +38,7 @@
     cascFar: { value: new THREE.Vector3(14, 55, 220) }             // sönme mesafesi (m)
   };
   function noiseNormalTex() {
+    if (noiseCache) return noiseCache;
     const S = 256, rnd = NR.U.rng(917), h = new Float32Array(S * S);
     [[8, 0.5], [16, 0.3], [32, 0.2]].forEach(function (o) {        // dikişsiz değer gürültüsü
       const n = o[0], g = [];
@@ -59,6 +63,7 @@
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
     t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true;
+    noiseCache = t;
     return t;
   }
 

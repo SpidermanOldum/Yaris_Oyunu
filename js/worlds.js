@@ -26,7 +26,7 @@
     { id: 'wedge', name: 'Mavi Kama', type: 'Süper spor', color: 0x2f7df6, accent: 0xffffff, style: 'wedge', rim: 'dark', number: '07' },
     { id: 'rally', name: 'Vadi Ralli', type: 'Ralli', color: 0xf5c22b, accent: 0x1b2233, style: 'rally', rim: 'white', number: '12' },
     { id: 'gt', name: 'Zümrüt GT', type: 'Grand tourer', color: 0x18c29c, accent: 0xffffff, style: 'gt', rim: 'gold', number: '23' },
-    { id: 'stock', name: 'Mor Klasik', type: 'Klasik yarış', color: 0x9b6bff, accent: 0xffffff, style: 'stock', rim: 'chrome', number: '34' }
+    { id: 'stock', name: 'Efsane Klasik', type: 'Klasik yarış', color: 0x2e9e58, accent: 0xffffff, style: 'stock', rim: 'chrome', number: '34', model: 'classic' }
   ];
   NR.mapConfig = function (id) {
     return Object.assign({}, NR.CFG.track, NR.maps[id] || NR.maps.circuit);

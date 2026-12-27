@@ -62,7 +62,7 @@ window.NR = window.NR || {};
       { name: 'K. TURAN', color: 0x2f7df6, accent: 0xffffff, number: '07', skill: 0.995, bias: -0.6, style: 'wedge', rim: 'dark' },
       { name: 'S. AYDIN', color: 0xf5c22b, accent: 0x1b2233, number: '12', skill: 0.985, bias: 0.5, style: 'rally', rim: 'white' },
       { name: 'M. ÇELİK', color: 0x18c29c, accent: 0xffffff, number: '23', skill: 0.975, bias: 0.8, style: 'gt', rim: 'gold' },
-      { name: 'E. KOÇ', color: 0x9b6bff, accent: 0xffffff, number: '34', skill: 0.965, bias: -0.9, style: 'stock', rim: 'chrome' },
+      { name: 'E. KOÇ', color: 0x2e9e58, accent: 0xffffff, number: '34', skill: 0.965, bias: -0.9, style: 'stock', rim: 'chrome', model: 'classic' },
       { name: 'B. ÖZTÜRK', color: 0xff8a2a, accent: 0x1b2233, number: '41', skill: 0.955, bias: 0.1, style: 'wedge', rim: 'steel' }
     ],
 

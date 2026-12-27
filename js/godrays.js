@@ -2,7 +2,9 @@
 (function () {
   'use strict';
   const RAY = { strength: 0.85, threshold: 0.42, taps: 48 }; // güç, parlaklık eşiği, örnek sayısı
-  const SUN = new THREE.Vector3(-0.52, 0.10, -0.85).normalize(); // gökyüzü shader'ındaki güneş yönü
+  const SUN = new THREE.Vector3(-0.52, 0.10, -0.85).normalize();
+  NR.godRayDirection = SUN;
+  NR.godRayPower = 1;
   const size = new THREE.Vector2(), zero = new THREE.Vector2(), v = new THREE.Vector3(), f = new THREE.Vector3();
   let tex = null, quad, cam, mat;
 
@@ -24,7 +26,7 @@
   NR.godRays = function (renderer, camera) {
     camera.getWorldDirection(f);
     const facing = THREE.MathUtils.smoothstep(f.dot(SUN), 0.25, 0.75);
-    if (facing <= 0) return;                               // güneşe arkamız dönük
+    if (facing <= 0 || NR.godRayPower <= 0.01) return;
     renderer.getDrawingBufferSize(size);
     if (!mat) {
       mat = new THREE.ShaderMaterial({
@@ -65,7 +67,7 @@
     v.copy(camera.position).addScaledVector(SUN, 1000).project(camera);
     mat.uniforms.uSun.value.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5);
     mat.uniforms.uAspect.value = size.x / size.y;
-    mat.uniforms.uPower.value = RAY.strength * facing;
+    mat.uniforms.uPower.value = RAY.strength * facing * NR.godRayPower;
     renderer.copyFramebufferToTexture(zero, tex);
     const auto = renderer.autoClear;
     renderer.autoClear = false;

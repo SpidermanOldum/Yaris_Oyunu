@@ -7,6 +7,9 @@
   'use strict';
   const P = NR.Props = {};
   const U = NR.U;
+  NR.vegetationTime = { value: 0 };
+  NR.vegetationWind = { value: 0.1 };
+  NR.vegetationPlayer = { value: new THREE.Vector2(100000, 100000) };
 
   /* ================= Gürültü yardımcıları ================= */
   function hash2(ix, iy, seed) {
@@ -46,7 +49,7 @@
   }
   function canvasTex(c, opts) {
     opts = opts || {};
-    const t = new THREE.CanvasTexture(c);
+    const t = new THREE.CanvasTexture(c); t.userData.worldOwned = true;
     t.colorSpace = opts.linear ? THREE.NoColorSpace : THREE.SRGBColorSpace;
     t.wrapS = opts.wrapS || THREE.RepeatWrapping;
     t.wrapT = opts.wrapT || THREE.RepeatWrapping;
@@ -1203,7 +1206,30 @@
   let ready = false;
   const mats = {}, geos = {}, info = {}, vmat = {};
 
+  P.windMaterial = function (mat) {
+    if (!mat.userData.wind) {
+      mat.userData.wind = true;
+      mat.onBeforeCompile = shader => {
+        shader.uniforms.vegetationTime = NR.vegetationTime;
+        shader.uniforms.vegetationWind = NR.vegetationWind;
+        shader.vertexShader = 'uniform float vegetationTime, vegetationWind;\n' + shader.vertexShader.replace('#include <begin_vertex>', [
+          '#include <begin_vertex>',
+          'vec4 vegetationRoot = vec4(0.0,0.0,0.0,1.0);',
+          '#ifdef USE_INSTANCING',
+          'vegetationRoot = instanceMatrix * vegetationRoot;',
+          '#endif',
+          'vegetationRoot = modelMatrix * vegetationRoot;',
+          'float sway = sin(vegetationTime*1.6+vegetationRoot.x*0.09+vegetationRoot.z*0.12);',
+          'transformed.x += sway*(0.015+vegetationWind*0.06)*min(position.y*position.y,8.0);',
+          'transformed.z += sway*vegetationWind*0.02*min(position.y*position.y,8.0);'
+        ].join('\n'));
+      };
+      mat.customProgramCacheKey = () => 'vegetation-wind';
+    }
+  };
+
   function reg(name, matName, geo) {
+    if (/^(fern|bush|sapling|flowers|cypress|broadleaf|flag)/.test(matName)) P.windMaterial(mats[matName]);
     geo.computeBoundingBox();
     const bb = geo.boundingBox;
     geos[name] = geo;
