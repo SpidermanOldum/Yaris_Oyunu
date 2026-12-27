@@ -27,7 +27,7 @@
           const game = new NR.Game(canvas);
           window.GAME = game;
           game.start();
-          console.info('NİTRO ROTASI v1.3-mobil • dokunmatik kontroller: ' + (game._isTouch ? 'AÇIK' : 'kapalı (klavye/fare)'));
+          console.info('NİTRO ROTASI v1.4-mobil • dokunmatik kontroller: ' + (game._isTouch ? 'AÇIK' : 'kapalı (klavye/fare)'));
         } catch (e) {
           console.error(e);
           showError(e);

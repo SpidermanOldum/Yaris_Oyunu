@@ -53,3 +53,22 @@ araç yansıması 512, güneş ışını 48, hareket bulanıklığı 12 örnek, 
 anizotropisi 16. TELEFON MODU: bunların azaltılmış hali (v1.2 değerleri).
 Seçim anında uygulanır ve tarayıcıda kaydedilir; yavaş cihazda kalite
 kademesi yine otomatik düşer.
+
+v1.4 — Telefon modu gerçek performans sürümü
+TELEFON MODU artık yalnız düşük çözünürlük değil; kare başına iş yükü
+kökten azaltıldı (ölçüm: kare başına ~711 çizim çağrısı ve ~745 bin üçgen
+yerine ~150-180 çağrı ve ~230 bin üçgen):
+- Hareket bulanıklığı telefon modunda kapalı (ayrı tam sahne çizim geçişi
+  ve ekran bileşimi kaldırıldı; kare başına ~455 çizim çağrısı tasarrufu).
+- Rakip araç yansımaları telefon modunda her karede yenilenmiyor (bir kez
+  doldurulur); oyuncu aracı yansıması 128 piksel küple 6-14 karede bir.
+- Gölge haritası 512 piksel ve 4-8 karede bir güncellenir.
+- Güneş ışını 12 yerine 6-12 örnek; duman 8 yerine 4-8 adım.
+- Telefonlarda MSAA (çoklu örnekleme) kapatıldı; iç çözünürlük 1.0'dan
+  başlayıp gerektiğinde 0.6'ya iner.
+- Rakip araç ayrıntı seviyeleri telefon modunda daha yakından devreye girer
+  (18 m / 70 m), küçük harita her 2 karede bir çizilir.
+- Kalite kademesi otomatik düşürme eşiği telefonda ~44 fps'e çekildi.
+BİLGİSAYAR MODU tüm ayarlarıyla (bulanıklık, 2048 gölge, 512 yansıma,
+48 örnek güneş ışını, 2x çözünürlük) öncekiyle aynı kaldı.
+Kontrol: menü sağ altta "v1.4 MOBİL", konsolda "NİTRO ROTASI v1.4-mobil".

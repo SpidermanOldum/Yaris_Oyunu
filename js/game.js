@@ -7,13 +7,14 @@
   const GEAR_BOUNDS = [0, 45, 85, 125, 170, 225, 360];
   // Kalite seviyeleri: [dokunmatik, masaüstü]. 0 = tam görünüm; düşük seviyeler yalnızca
   // çözünürlük/güncelleme sıklığını azaltır, sahnenin görünümü değişmez.
-  // dpr: piksel oranı sınırı, shadow/reflect/ai: kaç karede bir güncelleneceği,
-  // smoke: duman ışın adımı, blur/mbSkip: hareket bulanıklığı örnek/hız, rays: güneş ışını örneği.
+  // dpr: piksel oranı sınırı, shadow/reflect/ai: kaç karede bir güncelleneceği (ai 0 = hiç),
+  // smoke: duman ışın adımı, blur/mbSkip: hareket bulanıklığı örnek/hız, rays: güneş ışını örneği, mb: bulanıklık açık.
+  // Telefon modu: bulanıklık ve AI yansımaları kapalı, düşük çözünürlük/gölge/yansıma sıklığı.
   const QUALITY = [
-    { dpr: [1.25, 2], shadow: [2, 1], reflect: [3, 1], ai: [24, 6], smoke: [12, 14], blur: [6, 12], mbSkip: [1, 1], rays: [20, 48] },
-    { dpr: [1, 1.5], shadow: [3, 2], reflect: [6, 2], ai: [36, 12], smoke: [8, 11], blur: [5, 10], mbSkip: [1, 1], rays: [14, 40] },
-    { dpr: [0.85, 1], shadow: [4, 2], reflect: [9, 3], ai: [48, 12], smoke: [6, 9], blur: [4, 8], mbSkip: [2, 1], rays: [10, 32] },
-    { dpr: [0.75, 1], shadow: [6, 3], reflect: [12, 4], ai: [72, 18], smoke: [4, 6], blur: [3, 6], mbSkip: [2, 2], rays: [8, 24] }
+    { dpr: [1, 2], shadow: [4, 1], reflect: [6, 1], ai: [0, 6], smoke: [8, 14], blur: [6, 12], mbSkip: [1, 1], rays: [12, 48], mb: [0, 1] },
+    { dpr: [0.85, 1.5], shadow: [5, 2], reflect: [8, 2], ai: [0, 12], smoke: [6, 11], blur: [5, 10], mbSkip: [1, 1], rays: [10, 40], mb: [0, 1] },
+    { dpr: [0.72, 1], shadow: [6, 2], reflect: [10, 3], ai: [0, 12], smoke: [5, 9], blur: [4, 8], mbSkip: [2, 1], rays: [8, 32], mb: [0, 1] },
+    { dpr: [0.6, 1], shadow: [8, 3], reflect: [14, 4], ai: [0, 18], smoke: [4, 6], blur: [3, 6], mbSkip: [2, 2], rays: [6, 24], mb: [0, 1] }
   ];
 
   function _cmpStandings(a, b) {
@@ -50,7 +51,9 @@
       this._needsRender = true;
       this._shadowFrame = -1;
       this._aiReflectCursor = 0;
-      this.renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, powerPreference: 'high-performance' });
+      // Dokunmatik cihazlarda MSAA kapalı: telefon GPU'sunda bant genişliği maliyetini kaldırır
+      // (bilgisayar modu yüksek iç çözünürlükle telafi eder; masaüstünde değişiklik yok).
+      this.renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: !this._isTouch, powerPreference: 'high-performance' });
       this.renderer.shadowMap.enabled = true;
       this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -218,6 +221,7 @@
       this.reflectionFrame = 0;
       this._shadowFrame = -1;
       this._aiReflectCursor = 0;
+      this._aiEnvReady = false;
       this._needsRender = true;
       this._snapMenuCamera();
       this.hud.renderRecords(this.records, this.settings.difficulty);
@@ -534,11 +538,15 @@
     // Profilo göre yansıma küpü, gölge haritası, PMREM sıklığı ve doku anizotropisi.
     _applyDeviceCaps() {
       const mobile = this._profile === 'mobile';
-      NR.cubeSizeP = mobile ? 256 : 512;
-      NR.cubeSizeAI = mobile ? 128 : 256;
+      NR.cubeSizeP = mobile ? 128 : 512;
+      NR.cubeSizeAI = mobile ? 96 : 256;
       NR.pmremEvery = mobile ? 4 : 2;
-      NR.shadowSize = mobile ? 1024 : 2048;
+      NR.shadowSize = mobile ? 512 : 2048;
       if (this.renderer) NR.maxAniso = Math.min(this.renderer.capabilities.getMaxAnisotropy(), mobile ? 4 : 16);
+      if (NR.optimization) {
+        NR.optimization.highDistance = mobile ? 18 : 38;
+        NR.optimization.billboardDistance = mobile ? 70 : 105;
+      }
     }
 
     _applyShadowSize() {
@@ -583,6 +591,7 @@
       }
       this.reflectionFrame = 0;
       this._aiReflectCursor = 0;
+      this._aiEnvReady = true;
     }
 
     // Menüdeki "TELEFON MODU" / "BİLGİSAYAR MODU" seçimi; anında uygulanır ve kaydedilir.
@@ -611,12 +620,13 @@
       this._qualityLevel = level;
       this._qualityCfg = {
         dpr: q.dpr[t], shadow: q.shadow[t], reflect: q.reflect[t], ai: q.ai[t], smoke: q.smoke[t],
-        blur: q.blur[t], mbSkip: q.mbSkip[t], rays: q.rays[t]
+        blur: q.blur[t], mbSkip: q.mbSkip[t], rays: q.rays[t], mb: q.mb[t]
       };
       if (NR.setSmokeSteps) NR.setSmokeSteps(q.smoke[t]);
       if (NR.motionBlur && NR.motionBlur.settings) {
         NR.motionBlur.settings.taps = q.blur[t];
         NR.motionBlur.settings.interval = q.mbSkip[t];
+        NR.motionBlur.settings.enabled = !!q.mb[t];
       }
       if (NR.setGodRaySamples) NR.setGodRaySamples(q.rays[t]);
       this._perfFrames = 0;
@@ -653,8 +663,8 @@
       const avg = this._perfSum / this._perfFrames;
       this._perfFrames = 0;
       this._perfSum = 0;
-      const slow = touch ? 0.0245 : 0.023;
-      const fast = touch ? 0.0115 : 0.0135;
+      const slow = touch ? 0.0225 : 0.023;
+      const fast = touch ? 0.0125 : 0.0135;
       let next = this._qualityLevel;
       if (avg > slow && this._qualityLevel < QUALITY.length - 1) {
         next = this._qualityLevel + 1;
@@ -716,17 +726,23 @@
       const v = this.player && this.player.visual;
       this.reflectionFrame = (this.reflectionFrame || 0) + 1;
       if (v && v.reflect && this.reflectionFrame % cfg.reflect === 0) v.reflect(this.renderer, this.scene);
-      if (this.reflectionFrame % cfg.ai === 0) {
-        const cars = this.cars, n = cars.length, p = this.player;
-        for (let k = 0; k < n; k++) {
-          const idx = (this._aiReflectCursor + k) % n, c = cars[idx];
-          if (c.isPlayer || !c.visual.reflect) continue;
-          const dx = c.x - p.x, dz = c.z - p.z;
-          if (dx * dx + dz * dz >= 7225) continue;
-          c.visual.reflect(this.renderer, this.scene);
-          this._aiReflectCursor = (idx + 1) % n;
-          break;
+      if (cfg.ai > 0) {
+        if (this.reflectionFrame % cfg.ai === 0) {
+          const cars = this.cars, n = cars.length, p = this.player;
+          for (let k = 0; k < n; k++) {
+            const idx = (this._aiReflectCursor + k) % n, c = cars[idx];
+            if (c.isPlayer || !c.visual.reflect) continue;
+            const dx = c.x - p.x, dz = c.z - p.z;
+            if (dx * dx + dz * dz >= 7225) continue;
+            c.visual.reflect(this.renderer, this.scene);
+            this._aiReflectCursor = (idx + 1) % n;
+            break;
+          }
         }
+      } else if (!this._aiEnvReady) {
+        // Telefon modu: rakip yansıma küpleri yalnızca bir kez doldurulur, her karede yenilenmez.
+        this._aiEnvReady = true;
+        for (const c of this.cars) if (!c.isPlayer && c.visual.reflect) c.visual.reflect(this.renderer, this.scene);
       }
       this.sceneOptimization.update(this.camera);
       this.renderer.shadowMap.autoUpdate = false;
@@ -1604,7 +1620,8 @@
         speedKmh: kmh, gear: this._gearFor(kmh), boosting: !!p.boost, nitro: p.nitro
       });
       this.hud.updateLeaderboard(standings, p, this.raceTime, total);
-      this.hud.drawMinimap(this.cars, p);
+      // Telefon modunda küçük harita her ikinci karede çizilir (CPU tasarrufu).
+      if (this._profile !== 'mobile' || ((this._hudTick = (this._hudTick || 0) + 1) & 1) === 0) this.hud.drawMinimap(this.cars, p);
     }
 
     _drawMinimapOnly() {
