@@ -27,3 +27,16 @@ JavaScript sözdizimi, üç haritanın üretimi, arazi-yol kesişmesi, araç LOD
 araç üretimi ve yarış sonucu testleri geçti. Chrome üzerinde üç haritanın
 sabit kamera önizlemeleri ve oyun menüsü görüntülendi. Tam yarış boyunca
 görsel kalite ve gerçek donanımdaki kare hızı ölçülmedi.
+
+v1.1 — Mobil kontroller ve optimizasyon
+Dokunmatik cihazlarda (telefon/tablet) ekranda ◀ ▶ direksiyon, GAZ, FREN,
+DRİFT, NİTRO düğmeleri ile kamera, yola dön, tam ekran ve duraklat
+düğmeleri görünür. Çok parmaklı kullanım desteklenir. Telefon dikey
+tutulduğunda "telefonu yatay çevir" uyarısı çıkar. Klavye/fare kullanan
+bilgisayarlarda arayüz eskisi gibi kalır.
+Arka planda: duraklatma ve sonuç ekranında çizim durur, cihaza göre
+uyarlanabilir kalite (telefonda iç çözünürlük, gölge/yansıma sıklığı,
+duman adımları), sabit sahne matrisleri dondurulur, HUD önbelleklenir.
+Masaüstünde grafik ayarları varsayılan olarak değişmez.
+Kontrol: menü sağ altta "v1.1 MOBİL" yazısı; tarayıcı konsolunda
+"NİTRO ROTASI v1.1-mobil" satırı.

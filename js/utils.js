@@ -47,4 +47,27 @@
   };
 
   NR.U = U;
+
+  // Dokunmatik cihaz sezgisi: kaba isaretci ya da gercek dokunmatik + hover yoklugu
+  NR.isTouchDevice = function () {
+    try {
+      const mm = window.matchMedia;
+      if (!mm || !mm('(pointer: coarse)').matches) {
+        if (!(navigator.maxTouchPoints > 0 && mm && mm('(hover: none)').matches)) return false;
+      }
+    } catch (e) { return false; }
+    return true;
+  };
+
+  // Yatay kilit istegi (destekleyen mobil tarayicilarda); reddedilirse sessizce yut
+  NR.lockLandscape = function () {
+    try {
+      const o = screen.orientation;
+      const standalone = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches;
+      if (o && typeof o.lock === 'function' && (document.fullscreenElement || standalone)) {
+        const p = o.lock('landscape');
+        if (p && p.catch) p.catch(function () {});
+      }
+    } catch (e) { /* yok say */ }
+  };
 })();

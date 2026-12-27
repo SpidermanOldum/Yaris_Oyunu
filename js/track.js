@@ -134,7 +134,7 @@
       return { dist2: best, y: this.py[index], index: index };
     }
 
-    worldAt(s, lat) {
+    worldAt(s, lat, out) {
       s = U.wrap(s, 0, this.L);
       const f = s / this.segLen;
       const N = this.N;
@@ -149,14 +149,14 @@
       const l = Math.hypot(tx, tz) || 1;
       tx /= l; tz /= l;
       const rx = -tz, rz = tx;
-      return {
-        x: px + rx * lat, y: this.heightAt(s), z: pz + rz * lat,
-        yaw: Math.atan2(-tx, -tz),
-        tx: tx, tz: tz, rx: rx, rz: rz
-      };
+      const o = out || {};
+      o.x = px + rx * lat; o.y = this.heightAt(s); o.z = pz + rz * lat;
+      o.yaw = Math.atan2(-tx, -tz);
+      o.tx = tx; o.tz = tz; o.rx = rx; o.rz = rz;
+      return o;
     }
 
-    project(x, z, hint) {
+    project(x, z, hint, out) {
       const N = this.N;
       let best = Infinity, bi = 0;
       for (let k = -50; k <= 50; k++) {
@@ -172,7 +172,9 @@
       const lat = dx * rx + dz * rz;
       let s = bi * this.segLen + along;
       s = U.wrap(s, 0, this.L);
-      return { idx: bi, s: s, lat: lat, tx: tx, tz: tz, rx: rx, rz: rz, dist: Math.sqrt(best) };
+      const o = out || {};
+      o.idx = bi; o.s = s; o.lat = lat; o.tx = tx; o.tz = tz; o.rx = rx; o.rz = rz; o.dist = Math.sqrt(best);
+      return o;
     }
 
     nearestFull(x, z) {
@@ -1719,11 +1721,20 @@
       this._propTime = (this._propTime || 0) + dt;
       const t = this._propTime;
       const dm = this._animDummy || (this._animDummy = new THREE.Object3D());
+      // Kameradan uzak balon/bayrakların matrisleri her karede yeniden yazılmaz; fark edilmezler.
+      const cam = camera ? camera.position : null;
+      const cx = cam ? cam.x : 0, cz = cam ? cam.z : 0;
+      const maxD2 = 320 * 320;
       if (bal) {
         for (let m = 0; m < bal.length; m++) {
           const e = bal[m], list = e.items;
+          let touched = false;
           for (let i = 0; i < list.length; i++) {
             const it = list[i], a = it.anim;
+            if (cam) {
+              const dx = a.ox - cx, dz = a.oz - cz;
+              if (dx * dx + dz * dz > maxD2) continue;
+            }
             dm.position.set(
               a.ox + Math.sin(t * 0.12 + a.ph) * a.ax,
               a.baseY + Math.sin(t * a.sp + a.ph) * a.amp,
@@ -1733,23 +1744,30 @@
             dm.scale.set(it.sx, it.sy, it.sz);
             dm.updateMatrix();
             e.mesh.setMatrixAt(i, dm.matrix);
+            touched = true;
           }
-          e.mesh.instanceMatrix.needsUpdate = true;
+          if (touched) e.mesh.instanceMatrix.needsUpdate = true;
         }
       }
       if (flg) {
         for (let m = 0; m < flg.length; m++) {
           const e = flg[m], list = e.items;
+          let touched = false;
           for (let i = 0; i < list.length; i++) {
             const it = list[i], a = it.anim;
+            if (cam) {
+              const dx = it.x - cx, dz = it.z - cz;
+              if (dx * dx + dz * dz > maxD2) continue;
+            }
             const sw = Math.sin(t * 1.75 + a.ph) + 0.45 * Math.sin(t * 3.1 + a.ph * 1.7);
             dm.position.set(it.x, it.y, it.z);
             dm.rotation.set(Math.sin(t * 1.3 + a.ph * 0.6) * 0.028, it.ry, sw * 0.06);
             dm.scale.set(it.sx, it.sy, it.sz);
             dm.updateMatrix();
             e.mesh.setMatrixAt(i, dm.matrix);
+            touched = true;
           }
-          e.mesh.instanceMatrix.needsUpdate = true;
+          if (touched) e.mesh.instanceMatrix.needsUpdate = true;
         }
       }
     }

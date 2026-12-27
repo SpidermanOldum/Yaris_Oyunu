@@ -1,7 +1,9 @@
 /* NİTRO ROTASI — hacimli (ray-march) lastik dumanı. Effects.tireSmoke'un yerine geçer. */
 (function () {
   'use strict';
-  const COUNT = 40, STEPS = 14;   // FPS düşerse ikisini de azalt
+  const COUNT = 40, STEPS = 14;   // STEPS: gölgelendiricinin üst sınırı; gerçek adım sayısı uSteps ile ayarlanır
+  const uSteps = { value: STEPS };
+  NR.setSmokeSteps = function (n) { uSteps.value = Math.max(4, Math.min(STEPS, n | 0)); };
 
   const VERT = `
     varying vec3 vLocal; varying vec3 vCam;
@@ -11,7 +13,7 @@
       gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
     }`;
   const FRAG = `
-    uniform float uAlpha, uSeed, uAge, uY, uSize;
+    uniform float uAlpha, uSeed, uAge, uY, uSize, uSteps;
     uniform vec3 uColor;
     varying vec3 vLocal; varying vec3 vCam;
     float hash(vec3 p) { p = fract(p * 0.3183 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -33,10 +35,11 @@
       float b = dot(vCam, rd), disc = b * b - dot(vCam, vCam) + 0.25;
       if (disc <= 0.0) discard;
       float t = max(-b - sqrt(disc), 0.0), t1 = -b + sqrt(disc);
-      float ds = (t1 - t) / float(${STEPS});
+      float ds = (t1 - t) / max(uSteps, 1.0);
       t += ds * hash(vec3(gl_FragCoord.xy, uSeed));              // bantlaşmayı kır
       float trans = 1.0, light = 0.0;
       for (int i = 0; i < ${STEPS}; i++) {
+        if (float(i) >= uSteps) break;
         vec3 p = vCam + rd * t;
         float d = density(p);
         if (d > 0.001) {
@@ -57,7 +60,7 @@
     for (let i = 0; i < COUNT; i++) {
       const mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false,
         uniforms: { uAlpha: { value: 0 }, uSeed: { value: i * 7.13 }, uAge: { value: 0 }, uY: { value: 0 },
-          uSize: { value: 1 }, uColor: { value: new THREE.Color() } } });
+          uSize: { value: 1 }, uColor: { value: new THREE.Color() }, uSteps: uSteps } });
       const m = new THREE.Mesh(geo, mat);
       m.visible = false; m.renderOrder = 21;
       scene.add(m);

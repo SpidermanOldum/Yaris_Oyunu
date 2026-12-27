@@ -357,7 +357,7 @@
     });
 
     // Çevreyi araç konumundan altı yüzlü HDR dokuya kaydeder.
-    let reflect = null, rt = null, cube = null, face = -1;
+    let reflect = null, rt = null, cube = null, face = -1, cycle = 0;
     const reflectionMaterials = [paint, carbon, glass, chrome, rimMat];
     reflect = function (renderer, scene) {
       if (!rt) {
@@ -381,7 +381,8 @@
           renderer.clear();
           renderer.render(scene, cube.children[face]);
           face = (face + 1) % 6;
-          if (face === 0) rt.texture.needsPMREMUpdate = true;
+          // PMREM küçültmesi her turda değil, iki turda bir yenilenir; yansıma farkı seçilmez.
+          if (face === 0 && (cycle++ & 1) === 0) rt.texture.needsPMREMUpdate = true;
         }
       } finally {
         renderer.setRenderTarget(oldTarget);
@@ -393,6 +394,7 @@
       if (rt) { rt.dispose(); rt = null; }
       if (cube) { group.remove(cube); cube = null; }
       face = -1;
+      cycle = 0;
     };
 
     return { reflect: reflect, def: def, isPlayer: !!isPlayer, style: def.style, group: group, body: body,

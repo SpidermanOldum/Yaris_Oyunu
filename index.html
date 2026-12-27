@@ -2,7 +2,11 @@
 <html lang="tr">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#05070f">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="description" content="NİTRO ROTASI — Three.js ile geliştirilmiş, tamamen prosedürel 3B tarayıcı yarış oyunu.">
   <title>NİTRO ROTASI — 3B Yarış Oyunu</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b1224'/%3E%3Cpath d='M10 44 26 16h10L20 44z' fill='%23ff6a1a'/%3E%3Cpath d='M28 44 44 16h10L38 44z' fill='%23ffb347'/%3E%3C/svg%3E">
@@ -37,6 +41,15 @@
     </div>
 
     <div class="hud-right">
+      <button id="btn-cam" class="icon-btn touch-only" type="button" aria-label="Kamerayı değiştir" title="Kamera">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5.5 7.9 7.5H5.5A2.5 2.5 0 0 0 3 10v7.5A2.5 2.5 0 0 0 5.5 20h13a2.5 2.5 0 0 0 2.5-2.5V10a2.5 2.5 0 0 0-2.5-2.5h-2.4L15 5.5H9Zm3 4.3a4.2 4.2 0 1 1 0 8.4 4.2 4.2 0 0 1 0-8.4Zm0 1.8a2.4 2.4 0 1 0 0 4.8 2.4 2.4 0 0 0 0-4.8Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+      </button>
+      <button id="btn-reset" class="icon-btn touch-only" type="button" aria-label="Yola dön" title="Yola dön">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4.5V9h-4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button id="btn-fs" class="icon-btn touch-only fs-only" type="button" aria-label="Tam ekran" title="Tam ekran">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
       <button id="btn-mute" class="icon-btn" type="button" aria-label="Sesi kapat" title="Ses (M)">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="wave" d="M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="mute-x" d="M16 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
       </button>
@@ -68,16 +81,28 @@
   </div>
 
   <!-- ============ Dokunmatik kontroller ============ -->
-  <div id="touch">
+  <div id="touch" aria-label="Dokunmatik kontroller">
     <div class="touch-group touch-left">
-      <button type="button" data-act="left" aria-label="Sola dön">◀</button>
-      <button type="button" data-act="right" aria-label="Sağa dön">▶</button>
+      <button type="button" data-act="left" class="steer-btn" aria-label="Sola dön">◀</button>
+      <button type="button" data-act="right" class="steer-btn" aria-label="Sağa dön">▶</button>
     </div>
     <div class="touch-group touch-right">
-      <button type="button" data-act="nitro" class="nitro-btn">NİTRO</button>
-      <button type="button" data-act="brake" class="brake-btn">FREN</button>
-      <button type="button" data-act="gas" class="gas-btn">GAZ</button>
+      <div class="touch-col">
+        <button type="button" data-act="nitro" class="nitro-btn">NİTRO</button>
+        <button type="button" data-act="drift" class="drift-btn">DRİFT</button>
+      </div>
+      <div class="touch-col">
+        <button type="button" data-act="brake" class="brake-btn">FREN</button>
+        <button type="button" data-act="gas" class="gas-btn">GAZ</button>
+      </div>
     </div>
+  </div>
+
+  <!-- Yalnızca telefonda dikey tutulurken gösterilir -->
+  <div id="rotate-hint" role="status">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 9a9 9 0 0 0 2 5.6M20.5 15a9 9 0 0 0-2-5.6M4.6 11.3 5.4 15l3.3-1.6M19.4 12.7l-.8-3.7-3.3 1.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <div class="rh-title">TELEFONU YATAY ÇEVİR</div>
+    <div class="rh-sub">Direksiyon ve pedallar yatay ekran için tasarlandı.</div>
   </div>
 
   <!-- ============ Ana menü ============ -->
@@ -129,12 +154,13 @@
           <span>YARIŞA BAŞLA</span>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h14m-6-7 7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
+        <button id="btn-fs-menu" class="btn-ghost touch-only fs-only" type="button">TAM EKRANDA OYNA</button>
         <div class="records" id="menu-records"></div>
       </div>
 
       <div class="menu-controls panel">
         <div class="mc-title">KONTROLLER</div>
-        <div class="mc-grid">
+        <div class="mc-grid mc-keys">
           <div class="mc-item"><span class="keys"><kbd>W</kbd><kbd>↑</kbd></span><span>Gaz</span></div>
           <div class="mc-item"><span class="keys"><kbd>S</kbd><kbd>↓</kbd></span><span>Fren / Geri</span></div>
           <div class="mc-item"><span class="keys"><kbd>A</kbd><kbd>D</kbd><kbd>←</kbd><kbd>→</kbd></span><span>Direksiyon</span></div>
@@ -142,11 +168,19 @@
           <div class="mc-item"><span class="keys"><kbd>Shift</kbd></span><span>Nitro</span></div>
           <div class="mc-item"><span class="keys"><kbd>R</kbd><kbd>C</kbd><kbd>P</kbd><kbd>M</kbd></span><span>Yola dön • Kamera • Duraklat • Ses</span></div>
         </div>
+        <div class="mc-grid mc-touch">
+          <div class="mc-item"><span class="keys"><kbd>◀</kbd><kbd>▶</kbd></span><span>Direksiyon</span></div>
+          <div class="mc-item"><span class="keys"><kbd>GAZ</kbd></span><span>Hızlan</span></div>
+          <div class="mc-item"><span class="keys"><kbd>FREN</kbd></span><span>Fren / Geri</span></div>
+          <div class="mc-item"><span class="keys"><kbd>DRİFT</kbd></span><span>El freni / Drift</span></div>
+          <div class="mc-item"><span class="keys"><kbd>NİTRO</kbd></span><span>Nitro</span></div>
+          <div class="mc-item"><span class="keys"><kbd>▲</kbd> <kbd>⟳</kbd></span><span>Kamera • Yola dön</span></div>
+        </div>
       </div>
 
       <div class="menu-foot">İpucu: Drift yaparak nitro doldur, düzlükte bas. Nitro ile 280 km/sa üzerine çıkabilirsin.</div>
     </div>
-    <div class="menu-corner">NİTRO ROTASI • TAMAMEN PROSEDÜREL 3B DENEYİM</div>
+    <div class="menu-corner">NİTRO ROTASI • v1.1 MOBİL • TAMAMEN PROSEDÜREL 3B DENEYİM</div>
   </section>
 
   <!-- ============ Duraklatma ============ -->
@@ -160,7 +194,7 @@
         <button id="btn-restart-pause" class="btn-ghost" type="button">YENİDEN BAŞLAT</button>
         <button id="btn-menu-pause" class="btn-ghost" type="button">ANA MENÜ</button>
       </div>
-      <div class="modal-hint">Esc / P ile devam et • Boşluk ile de devam edebilirsin</div>
+      <div class="modal-hint"><span class="kb-hint">Esc / P ile devam et • Boşluk ile de devam edebilirsin</span><span class="touch-hint">Devam etmek için DEVAM ET'e dokun</span></div>
     </div>
   </section>
 

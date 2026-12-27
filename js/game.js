@@ -5,14 +5,36 @@
   const CFG = NR.CFG;
   const P = CFG.physics;
   const GEAR_BOUNDS = [0, 45, 85, 125, 170, 225, 360];
+  // Kalite seviyeleri: [dokunmatik, masaüstü]. 0 = tam görünüm; düşük seviyeler yalnızca
+  // çözünürlük/güncelleme sıklığını azaltır, sahnenin görünümü değişmez.
+  const QUALITY = [
+    { dpr: [1.5, 2], shadow: [2, 1], reflect: [2, 1], ai: [12, 6], smoke: 14 },
+    { dpr: [1.25, 1.5], shadow: [2, 2], reflect: [2, 2], ai: [12, 12], smoke: 11 },
+    { dpr: [1, 1], shadow: [3, 2], reflect: [3, 2], ai: [18, 12], smoke: 9 }
+  ];
+
+  function _cmpStandings(a, b) {
+    if (a.finished && b.finished) return (a.finishTime || 0) - (b.finishTime || 0);
+    if (a.finished) return -1;
+    if (b.finished) return 1;
+    return b.q - a.q;
+  }
 
   class Game {
     constructor(canvas) {
       this.canvas = canvas;
+      this._isTouch = NR.isTouchDevice();
+      this._qualityLevel = -1;
+      this._qualityCfg = null;
+      this._perfWarmup = 90;
+      this._perfFrames = 0;
+      this._perfSum = 0;
+      this._perfGood = 0;
+      this._perfCooldown = 0;
+      this._needsRender = true;
+      this._shadowFrame = -1;
+      this._aiReflectCursor = 0;
       this.renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, powerPreference: 'high-performance' });
-      this.pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
-      this.renderer.setPixelRatio(this.pixelRatio);
-      this.renderer.setSize(window.innerWidth, window.innerHeight, false);
       this.renderer.shadowMap.enabled = true;
       this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -21,6 +43,7 @@
 
       this.scene = new THREE.Scene();
       this.camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.3, 7000);
+      this._applyQuality(0);
 
       this.settings = { difficulty: 'normal', laps: CFG.track.defaultLaps, muted: false, map: 'circuit', car: 'hyper' };
       this.records = {
@@ -67,6 +90,18 @@
       this._desiredLook = new THREE.Vector3();
       this._desiredFov = 62;
       this._tmpV = new THREE.Vector3();
+      this._menuPos = new THREE.Vector3();
+      this._menuLook = new THREE.Vector3();
+      this._inp = { throttle: 0, brake: 0, steer: 0, handbrake: false, nitro: false };
+      this._inpIdle = { throttle: 0, brake: 0.16, steer: 0, handbrake: false, nitro: false };
+      this._inpIdleRoll = { throttle: 0, brake: 0.13, steer: 0, handbrake: false, nitro: false };
+      this._obbA = { x: 0, z: 0, fx: 0, fz: 0, rx: 0, rz: 0, hl: 0, hw: 0 };
+      this._obbB = { x: 0, z: 0, fx: 0, fz: 0, rx: 0, rz: 0, hl: 0, hw: 0 };
+      this._axes = [[0, 0], [0, 0], [0, 0], [0, 0]];
+      this._standings = [];
+      this._prScratch = { idx: 0, s: 0, lat: 0, tx: 0, tz: 0, rx: 0, rz: 0, dist: 0 };
+      this._touchPointers = new Map();
+      this._touchBtns = [];
       this.shake = 0;
       this.wrongWay = 0;
       this.keys = new Set();
@@ -173,6 +208,9 @@
       this._updateMapInfo();
       this.resetGrid();
       this.reflectionFrame = 0;
+      this._shadowFrame = -1;
+      this._aiReflectCursor = 0;
+      this._needsRender = true;
       this._snapMenuCamera();
       this.hud.renderRecords(this.records, this.settings.difficulty);
       this._save();
@@ -195,8 +233,12 @@
       car.visual = NR.createCar(car.def, true);
       NR.optimizeCar(car.visual, car.def, true);
       this.scene.add(car.visual.group);
+      car._tailState = 0;
       this._applyVisual(car, 0, true);
       this.reflectionFrame = 0;
+      this._shadowFrame = -1;
+      this._aiReflectCursor = 0;
+      this._needsRender = true;
       this._save();
     }
 
@@ -220,7 +262,8 @@
           hitSoundCooldown: 0, smokeAcc: 0, nitroAcc: 0, boostFx: 0, _wasBoosting: false,
           ai: isPlayer ? null : {
             skill: def.skill || 1, bias: def.bias || 0, basePower: 0.9, powerCur: 1,
-            aLat: 16, lastSteer: 0, stuck: 0, recoveries: 0
+            aLat: 16, lastSteer: 0, stuck: 0, recoveries: 0,
+            inp: { throttle: 0, brake: 0, steer: 0, handbrake: false, nitro: false }, wp: {}
           }
         };
         return car;
@@ -316,20 +359,66 @@
         });
       });
 
-      // Dokunmatik kontroller
-      document.querySelectorAll('[data-act]').forEach(function (b) {
+      // Dokunmatik cihaz sınıfı: kaba işaretçi, gerçek dokunma veya hover yokluğu
+      const enableTouch = function () { document.body.classList.add('touch'); };
+      if (self._isTouch) enableTouch();
+      window.addEventListener('touchstart', enableTouch, { passive: true, once: true });
+
+      // Dokunmatikte ek düğmeler: kamera, yola dön, tam ekran
+      on('btn-cam', 'click', function () { self.audio.unlock(); self.cycleCamera(); });
+      on('btn-reset', 'click', function () { self.audio.unlock(); self.resetPlayerToTrack(); });
+      on('btn-fs', 'click', function () { self.audio.unlock(); self.toggleFullscreen(); });
+      on('btn-fs-menu', 'click', function () { self.audio.unlock(); self.toggleFullscreen(); });
+      const el = document.documentElement;
+      if (!(el.requestFullscreen || el.webkitRequestFullscreen)) document.body.classList.add('no-fs');
+      const onFsChange = function () {
+        self._onResize();
+        setTimeout(function () { self._onResize(); }, 120);
+        setTimeout(function () { self._onResize(); }, 420);
+      };
+      document.addEventListener('fullscreenchange', onFsChange);
+      document.addEventListener('webkitfullscreenchange', onFsChange);
+      window.addEventListener('orientationchange', function () {
+        setTimeout(function () { self._onResize(); }, 120);
+        setTimeout(function () { self._onResize(); }, 420);
+      });
+      if (window.screen && screen.orientation && screen.orientation.addEventListener) {
+        screen.orientation.addEventListener('change', function () { self._onResize(); });
+      }
+
+      // Dokunmatik kontroller: her düğme kendi pointerId'lerini izler; çoklu dokunuş desteklenir
+      self._touchBtns = document.querySelectorAll('[data-act]');
+      const touchWrap = $('touch');
+      if (touchWrap) touchWrap.addEventListener('touchstart', function (e) { e.preventDefault(); }, { passive: false });
+      self._touchBtns.forEach(function (b) {
         const act = b.getAttribute('data-act');
-        const down = function (e) { e.preventDefault(); self.touch[act] = true; self.keys.clear(); self.audio.unlock(); };
-        const up = function (e) { e.preventDefault(); self.touch[act] = false; };
-        b.addEventListener('pointerdown', down);
-        b.addEventListener('pointerup', up);
-        b.addEventListener('pointercancel', up);
-        b.addEventListener('pointerleave', up);
+        if (window.PointerEvent) {
+          b.addEventListener('pointerdown', function (e) {
+            e.preventDefault();
+            try { b.setPointerCapture(e.pointerId); } catch (err) { /* yok say */ }
+            self._pressTouch(act, e.pointerId);
+          });
+          const up = function (e) { self._releaseTouchPointer(act, e.pointerId); };
+          b.addEventListener('pointerup', up);
+          b.addEventListener('pointercancel', up);
+          b.addEventListener('lostpointercapture', up);
+        } else {
+          // Pointer Events olmayan eski tarayıcılar için dokunma/fare yedeği
+          let tid = null;
+          b.addEventListener('touchstart', function (e) {
+            e.preventDefault();
+            tid = e.changedTouches[0].identifier;
+            self._pressTouch(act, 't' + tid);
+          }, { passive: false });
+          const end = function () { if (tid != null) { self._releaseTouchPointer(act, 't' + tid); tid = null; } };
+          b.addEventListener('touchend', end);
+          b.addEventListener('touchcancel', end);
+          b.addEventListener('mousedown', function (e) { e.preventDefault(); self._pressTouch(act, 'm'); });
+          b.addEventListener('mouseup', function () { self._releaseTouchPointer(act, 'm'); });
+          b.addEventListener('mouseleave', function () { self._releaseTouchPointer(act, 'm'); });
+        }
         b.addEventListener('contextmenu', function (e) { e.preventDefault(); });
       });
-      if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
-        document.body.classList.add('touch');
-      }
 
       window.addEventListener('keydown', function (e) {
         if (e.target && ['SELECT', 'INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
@@ -352,23 +441,139 @@
       window.addEventListener('keyup', function (e) { self.keys.delete(e.code); });
       window.addEventListener('blur', function () {
         self.keys.clear();
+        self._releaseTouch();
         if (self.state === 'RACING' || self.state === 'COUNTDOWN') self.pause();
       });
       document.addEventListener('visibilitychange', function () {
-        if (document.hidden && (self.state === 'RACING' || self.state === 'COUNTDOWN')) self.pause();
+        if (document.hidden) {
+          self._releaseTouch();
+          if (self.state === 'RACING' || self.state === 'COUNTDOWN') self.pause();
+        } else {
+          self.lastTime = performance.now();
+        }
       });
       window.addEventListener('resize', function () { self._onResize(); });
+      if (window.visualViewport && window.visualViewport.addEventListener) {
+        window.visualViewport.addEventListener('resize', function () { self._onResize(); });
+      }
       window.addEventListener('pointerdown', function () { self.audio.unlock(); }, { once: true });
     }
 
-    _onResize() {
-      const w = window.innerWidth, h = window.innerHeight;
-      this.pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    /* ================= Dokunmatik girdi yardımcıları ================= */
+    _setTouchAct(act, on) {
+      if (this.touch[act] === on) return;
+      this.touch[act] = on;
+      const btns = this._touchBtns;
+      for (let i = 0; i < btns.length; i++) {
+        if (btns[i].getAttribute('data-act') === act) btns[i].classList.toggle('active', on);
+      }
+    }
+
+    _pressTouch(act, id) {
+      this.audio.unlock();
+      this.keys.clear();
+      let set = this._touchPointers.get(act);
+      if (!set) { set = new Set(); this._touchPointers.set(act, set); }
+      set.add(id);
+      this._setTouchAct(act, true);
+    }
+
+    _releaseTouchPointer(act, id) {
+      const set = this._touchPointers.get(act);
+      if (!set) return;
+      set.delete(id);
+      if (set.size === 0) { this._touchPointers.delete(act); this._setTouchAct(act, false); }
+    }
+
+    _releaseTouch() {
+      this._touchPointers.clear();
+      for (const k of Object.keys(this.touch)) this.touch[k] = false;
+      const btns = this._touchBtns;
+      for (let i = 0; i < btns.length; i++) btns[i].classList.remove('active');
+    }
+
+    /* ================= Tam ekran ================= */
+    _fullscreenElement() {
+      return document.fullscreenElement || document.webkitFullscreenElement || null;
+    }
+
+    toggleFullscreen() {
+      const el = document.documentElement;
+      try {
+        if (!this._fullscreenElement()) {
+          const req = el.requestFullscreen || el.webkitRequestFullscreen;
+          if (!req) return;
+          const p = req.call(el, { navigationUI: 'hide' });
+          if (p && p.then) p.then(function () { NR.lockLandscape(); }).catch(function () {});
+          else NR.lockLandscape();
+        } else {
+          const exit = document.exitFullscreen || document.webkitExitFullscreen;
+          if (exit) {
+            const p = exit.call(document);
+            if (p && p.catch) p.catch(function () {});
+          }
+        }
+      } catch (e) { /* tam ekran reddedildi — sorun değil */ }
+    }
+
+    /* ================= Kalite / çözünürlük ölçekleme ================= */
+    _applyQuality(level) {
+      level = U.clamp(level | 0, 0, QUALITY.length - 1);
+      if (level === this._qualityLevel && this._qualityCfg) return;
+      const q = QUALITY[level], t = this._isTouch ? 0 : 1;
+      this._qualityLevel = level;
+      this._qualityCfg = { dpr: q.dpr[t], shadow: q.shadow[t], reflect: q.reflect[t], ai: q.ai[t], smoke: q.smoke };
+      if (NR.setSmokeSteps) NR.setSmokeSteps(q.smoke);
+      this._perfFrames = 0;
+      this._perfSum = 0;
+      this._perfGood = 0;
+      this._perfCooldown = 2.5;
+      this._shadowFrame = -1;
+      this._needsRender = true;
+      this._applyPixelRatio();
+    }
+
+    _applyPixelRatio() {
+      const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
+      const cap = this._qualityCfg ? this._qualityCfg.dpr : 2;
+      this.pixelRatio = Math.min(window.devicePixelRatio || 1, cap);
       this.renderer.setPixelRatio(this.pixelRatio);
       this.renderer.setSize(w, h, false);
-      this.camera.aspect = w / h;
-      this.camera.updateProjectionMatrix();
-      this.hud.resize();
+      if (this.camera) {
+        this.camera.aspect = w / h;
+        this.camera.updateProjectionMatrix();
+      }
+    }
+
+    // Kare süresini pencere pencere ölçer; yalnızca güncelleme sıklığı/çözünürlük kademesi değişir.
+    _samplePerf(raw) {
+      if (this._perfWarmup > 0) { this._perfWarmup--; return; }
+      if (document.hidden || this.worldBusy) return;
+      if (!(raw > 0) || raw > 0.25) { this._perfFrames = 0; this._perfSum = 0; return; }
+      if (this._perfCooldown > 0) { this._perfCooldown -= raw; return; }
+      this._perfFrames++;
+      this._perfSum += raw;
+      if (this._perfFrames < 50) return;
+      const avg = this._perfSum / this._perfFrames;
+      this._perfFrames = 0;
+      this._perfSum = 0;
+      let next = this._qualityLevel;
+      if (avg > 0.023 && this._qualityLevel < QUALITY.length - 1) {
+        next = this._qualityLevel + 1;
+        this._perfGood = 0;
+      } else if (avg < 0.0135 && this._qualityLevel > 0) {
+        this._perfGood++;
+        if (this._perfGood >= 4) { next = this._qualityLevel - 1; this._perfGood = 0; }
+      } else {
+        this._perfGood = 0;
+      }
+      if (next !== this._qualityLevel) this._applyQuality(next);
+    }
+
+    _onResize() {
+      this._applyPixelRatio();
+      if (this.hud) this.hud.resize();
+      this._needsRender = true;
     }
 
     /* ================= Başlat / menü ================= */
@@ -382,34 +587,50 @@
       this.menuTime = 0;
       this.hud.setScreen('menu');
       this.hud.setLoading(false);
+      this._needsRender = true;
       this.lastTime = performance.now();
       requestAnimationFrame(this._loop);
     }
 
     _loop(now) {
       requestAnimationFrame(this._loop);
-      let dt = (now - this.lastTime) / 1000;
+      const raw = (now - this.lastTime) / 1000;
       this.lastTime = now;
+      let dt = raw;
       if (!isFinite(dt) || dt < 0) dt = 0;
       if (dt > 0.05) dt = 0.05;
+      const frozen = this.state === 'PAUSED' || (this.state === 'FINISHED' && this.resultsShown);
+      if (frozen && !this._needsRender) return;
       this.update(dt);
+      this._needsRender = false;
       this.render();
+      if (!frozen) this._samplePerf(raw);
     }
 
     render() {
       this.sceneOptimization.restore();
       for (const car of this.cars) if (car.visual.updateLod) car.visual.updateLod(this.camera);
+      const cfg = this._qualityCfg || QUALITY[0];
       const v = this.player && this.player.visual;
       this.reflectionFrame = (this.reflectionFrame || 0) + 1;
-      if (v && v.reflect) v.reflect(this.renderer, this.scene);
-      if (this.reflectionFrame % 6 === 0) {
-        const nearby = this.cars.filter(c => !c.isPlayer && c.visual.reflect &&
-          Math.hypot(c.x - this.player.x, c.z - this.player.z) < 85);
-        if (nearby.length) nearby[Math.floor(this.reflectionFrame / 6) % nearby.length].visual.reflect(this.renderer, this.scene);
+      if (v && v.reflect && this.reflectionFrame % cfg.reflect === 0) v.reflect(this.renderer, this.scene);
+      if (this.reflectionFrame % cfg.ai === 0) {
+        const cars = this.cars, n = cars.length, p = this.player;
+        for (let k = 0; k < n; k++) {
+          const idx = (this._aiReflectCursor + k) % n, c = cars[idx];
+          if (c.isPlayer || !c.visual.reflect) continue;
+          const dx = c.x - p.x, dz = c.z - p.z;
+          if (dx * dx + dz * dz >= 7225) continue;
+          c.visual.reflect(this.renderer, this.scene);
+          this._aiReflectCursor = (idx + 1) % n;
+          break;
+        }
       }
       this.sceneOptimization.update(this.camera);
       this.renderer.shadowMap.autoUpdate = false;
-      this.renderer.shadowMap.needsUpdate = true;
+      const sf = this._shadowFrame;
+      this.renderer.shadowMap.needsUpdate = sf < 0 || sf % cfg.shadow === 0;
+      this._shadowFrame = sf < 0 ? 1 : sf + 1;
       this.renderer.render(this.scene, this.camera);
       NR.motionBlur(this.renderer, this.camera, this.scene);
       NR.godRays(this.renderer, this.camera);
@@ -418,9 +639,14 @@
     startRace() {
       this.audio.unlock(); this.audio.click();
       if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+      this._releaseTouch();
       this.totalLaps = this.settings.laps;
       this.resetGrid();
       this.state = 'COUNTDOWN';
+      this._needsRender = true;
+      this._shadowFrame = -1;
+      this._aiReflectCursor = 0;
+      this.reflectionFrame = 0;
       this.countdown = 3.0;
       this.lastCountShown = null;
       this.cdHideTimer = 0;
@@ -447,6 +673,8 @@
     toMenu() {
       this.state = 'MENU';
       this.menuTime = 0;
+      this._needsRender = true;
+      this._shadowFrame = -1;
       this.finishDelay = 0; this.resultsShown = false;
       this.hud.setCountdown(null);
       this.hud.hideMessage();
@@ -476,7 +704,7 @@
       this.prevState = this.state;
       this.state = 'PAUSED';
       this.keys.clear();
-      for (const k of Object.keys(this.touch)) this.touch[k] = false;
+      this._releaseTouch();
       this.audio.update({ speed: 0, throttle: 0, slip: 0, boosting: false, active: false });
       this.hud.setScreen('pause');
     }
@@ -485,6 +713,7 @@
       if (this.state !== 'PAUSED') return;
       this.state = this.prevState || 'RACING';
       this.prevState = null;
+      this._needsRender = true;
       this.hud.setScreen('none');
       this.audio.unlock();
       this.lastTime = performance.now();
@@ -509,18 +738,19 @@
 
     /* ================= Girdi ================= */
     _getPlayerInput() {
-      const k = this.keys, t = this.touch;
+      const k = this.keys, t = this.touch, inp = this._inp;
       const left = k.has('KeyA') || k.has('ArrowLeft') || t.left;
       const right = k.has('KeyD') || k.has('ArrowRight') || t.right;
       const gas = k.has('KeyW') || k.has('ArrowUp') || t.gas;
       const brake = k.has('KeyS') || k.has('ArrowDown') || t.brake;
       const drift = k.has('Space') || t.drift;
       const nitro = k.has('ShiftLeft') || k.has('ShiftRight') || t.nitro;
-      return {
-        throttle: gas ? 1 : 0, brake: brake ? 1 : 0,
-        steer: (right ? 1 : 0) - (left ? 1 : 0),
-        handbrake: drift, nitro: nitro
-      };
+      inp.throttle = gas ? 1 : 0;
+      inp.brake = brake ? 1 : 0;
+      inp.steer = (right ? 1 : 0) - (left ? 1 : 0);
+      inp.handbrake = drift;
+      inp.nitro = nitro;
+      return inp;
     }
 
     /* ================= Araç fiziği ================= */
@@ -602,7 +832,7 @@
 
     _constrainCar(car, dt) {
       const tr = this.track, limit = tr.limitLat;
-      const pr = tr.project(car.x, car.z, car.idx);
+      const pr = tr.project(car.x, car.z, car.idx, this._prScratch);
       let lat = pr.lat, impact = 0;
       car.wallContact = null;
       if (Math.abs(lat) > limit) {
@@ -620,7 +850,7 @@
         }
         const fr = Math.max(0, 1 - 0.5 * dt);
         car.vx *= fr; car.vz *= fr;
-        const pr2 = tr.project(car.x, car.z, pr.idx);
+        const pr2 = tr.project(car.x, car.z, pr.idx, this._prScratch);
         car.idx = pr2.idx; car.s = pr2.s; car.lat = sign * limit;
         car.wallContact = {
           x: car.x + pr2.rx * sign * P.carHalfWidth,
@@ -664,10 +894,12 @@
     _aiInput(car, dt) {
       const ai = car.ai, tr = this.track, diff = CFG.difficulties[this.settings.difficulty];
       const L = tr.L, N = tr.N, seg = tr.segLen;
+      const out = ai.inp;
 
       if (car.finished) {
         car.power = ai.basePower * 0.9;
-        return { throttle: 0, brake: 0.2, steer: ai.lastSteer * 0.35, handbrake: false, nitro: false };
+        out.throttle = 0; out.brake = 0.2; out.steer = ai.lastSteer * 0.35; out.handbrake = false; out.nitro = false;
+        return out;
       }
 
       // Lastik bandı: geride kalan hafifçe hızlanır, çok öndeki hafifçe yavaşlar
@@ -723,7 +955,7 @@
       targetSpeed *= avoidSlow;
 
       // 3) Saf takip direksiyonu
-      const tw = tr.worldAt(car.s + ld, targetLat);
+      const tw = tr.worldAt(car.s + ld, targetLat, ai.wp);
       const dx = tw.x - car.x, dz = tw.z - car.z;
       const desiredYaw = Math.atan2(-dx, -dz);
       const ang = U.wrapAngle(desiredYaw - car.yaw);
@@ -753,7 +985,8 @@
       }
       const nitro = straight && speed > 18 && throttle > 0.85 && brake < 0.01 &&
         Math.abs(ang) < 0.12 && car.nitro > 0.08;
-      return { throttle: throttle, brake: brake, steer: steerCmd, handbrake: false, nitro: nitro };
+      out.throttle = throttle; out.brake = brake; out.steer = steerCmd; out.handbrake = false; out.nitro = nitro;
+      return out;
     }
 
     _resetCarToTrack(car) {
@@ -780,24 +1013,23 @@
     }
 
     /* ================= Çarpışmalar ================= */
-    _carOBB(car) {
-      return {
-        x: car.x, z: car.z,
-        fx: -Math.sin(car.yaw), fz: -Math.cos(car.yaw),
-        rx: Math.cos(car.yaw), rz: -Math.sin(car.yaw),
-        hl: 2.06, hw: 0.93
-      };
+    _fillOBB(o, car) {
+      o.x = car.x; o.z = car.z;
+      o.fx = -Math.sin(car.yaw); o.fz = -Math.cos(car.yaw);
+      o.rx = Math.cos(car.yaw); o.rz = -Math.sin(car.yaw);
+      o.hl = 2.06; o.hw = 0.93;
     }
 
     _handleCarCollisions() {
       const cars = this.cars;
-      const axes = [[0, 0], [0, 0], [0, 0], [0, 0]];
+      const axes = this._axes, a = this._obbA, b = this._obbB;
       for (let i = 0; i < cars.length; i++) {
         for (let j = i + 1; j < cars.length; j++) {
           const A = cars[i], B = cars[j];
           const dx = B.x - A.x, dz = B.z - A.z;
           if (dx * dx + dz * dz > 30) continue;
-          const a = this._carOBB(A), b = this._carOBB(B);
+          this._fillOBB(a, A);
+          this._fillOBB(b, B);
           axes[0][0] = a.fx; axes[0][1] = a.fz;
           axes[1][0] = a.rx; axes[1][1] = a.rz;
           axes[2][0] = b.fx; axes[2][1] = b.fz;
@@ -867,7 +1099,8 @@
       b.rotation.x = car.pitch;
       // Stop lambaları
       const brakeOn = car.braking || (car.handbrake && car.speed > 3);
-      v.tailMat.color.setHex(brakeOn ? 0xff4658 : (car.boost ? 0xff7433 : 0xc4202e));
+      const tailHex = brakeOn ? 0xff4658 : (car.boost ? 0xff7433 : 0xc4202e);
+      if (car._tailState !== tailHex) { car._tailState = tailHex; v.tailMat.color.setHex(tailHex); }
       // Nitro alevleri
       const boosting = !!car.boost && car.throttle > 0;
       for (const fg of v.flames) {
@@ -924,8 +1157,7 @@
 
     /* ================= Araç güncelleme döngüsü ================= */
     _updateCars(dt, racing) {
-      const inpP = racing ? this._getPlayerInput()
-        : { throttle: 0, brake: 0.16, steer: 0, handbrake: false, nitro: false };
+      const inpP = racing ? this._getPlayerInput() : this._inpIdle;
 
       if (racing) this._updateNitro(this.player, inpP, dt);
       else { this.player.boost = false; this.player._wasBoosting = false; }
@@ -940,7 +1172,7 @@
         }
         if (!car.isPlayer && racing) this._updateNitro(car, inp, dt);
         if (!racing && car.isPlayer) {
-          this._stepCar(car, { throttle: 0, brake: 0.13, steer: 0, handbrake: false }, dt);
+          this._stepCar(car, this._inpIdleRoll, dt);
         } else {
           this._stepCar(car, inp, dt);
         }
@@ -1014,13 +1246,10 @@
     }
 
     getStandings() {
-      const arr = this.cars.slice();
-      arr.sort(function (a, b) {
-        if (a.finished && b.finished) return (a.finishTime || 0) - (b.finishTime || 0);
-        if (a.finished) return -1;
-        if (b.finished) return 1;
-        return b.q - a.q;
-      });
+      const arr = this._standings;
+      arr.length = 0;
+      for (let i = 0; i < this.cars.length; i++) arr.push(this.cars[i]);
+      arr.sort(_cmpStandings);
       return arr;
     }
 
@@ -1197,7 +1426,7 @@
     }
 
     _snapMenuCamera() {
-      const pos = new THREE.Vector3(), look = new THREE.Vector3();
+      const pos = this._menuPos, look = this._menuLook;
       this._menuDesired(pos, look);
       this.camPos.copy(pos); this.camLook.copy(look);
       this.camFov = 46;
@@ -1206,7 +1435,7 @@
     }
 
     _updateMenuCamera(dt) {
-      const pos = new THREE.Vector3(), look = new THREE.Vector3();
+      const pos = this._menuPos, look = this._menuLook;
       this._menuDesired(pos, look);
       this.camPos.lerp(pos, 1 - Math.exp(-2.5 * dt));
       this.camLook.lerp(look, 1 - Math.exp(-3 * dt));

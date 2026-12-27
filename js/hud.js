@@ -46,6 +46,11 @@
       this.speedoCtx = this.el.speedo.getContext('2d');
       this.mapCtx = this.el.minimap.getContext('2d');
       this.mapBg = document.createElement('canvas');
+      this.speedoBg = document.createElement('canvas');
+      this.speedoFg = document.createElement('canvas');
+      this._speedoBuiltKey = '';
+      this._lastSpeedo = { kmh: NaN, gear: -1, boosting: null };
+      this._telemetry = { pct: -1, boost: null, full: null };
       this.cache = {};
       this.lbRows = new Map();
       this.lbOrder = '';
@@ -62,16 +67,17 @@
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const sc = this.el.speedo, mc = this.el.minimap;
       this.speedoDpr = dpr;
-      this.speedoW = Math.max(150, sc.clientWidth || 240);
-      this.speedoH = Math.max(150, sc.clientHeight || this.speedoW);
+      this.speedoW = Math.max(64, sc.clientWidth || 240);
+      this.speedoH = Math.max(64, sc.clientHeight || this.speedoW);
       sc.width = Math.round(this.speedoW * dpr);
       sc.height = Math.round(this.speedoH * dpr);
       this.mapDpr = dpr;
-      this.mapW = Math.max(110, mc.clientWidth || 190);
-      this.mapH = Math.max(110, mc.clientHeight || this.mapW);
+      this.mapW = Math.max(64, mc.clientWidth || 190);
+      this.mapH = Math.max(64, mc.clientHeight || this.mapW);
       mc.width = Math.round(this.mapW * dpr);
       mc.height = Math.round(this.mapH * dpr);
       this.buildMinimapBg();
+      this._buildSpeedoCache();
     }
 
     /* ---------- Mini harita arka planı ---------- */
@@ -151,25 +157,29 @@
     }
 
     /* ---------- Hız göstergesi ---------- */
-    drawSpeedo(kmh, gear, boosting) {
-      const c = this.speedoCtx;
+    // Sabit katmanlar (panel + yaylar, çentikler + sayılar) bir kez çizilir, her karede kopyalanır.
+    _buildSpeedoCache() {
       const w = this.speedoW, h = this.speedoH, dpr = this.speedoDpr;
-      if (!w || !h) return;
+      const key = w + 'x' + h + '@' + dpr;
+      if (key === this._speedoBuiltKey) return;
+      this._speedoBuiltKey = key;
+      this._lastSpeedo.kmh = NaN;
+      const cx = w / 2, cy = h / 2 - 2, R = Math.min(w, h) * 0.385;
+      const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25, sweep = a1 - a0, maxK = 320;
+
+      const bg = this.speedoBg;
+      bg.width = Math.round(w * dpr); bg.height = Math.round(h * dpr);
+      let c = bg.getContext('2d');
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
       c.clearRect(0, 0, w, h);
-      const cx = w / 2, cy = h / 2 - 2, R = Math.min(w, h) * 0.385;
-      const accent = boosting ? '#7ee4ff' : '#ff7a2a';
 
       // Panel zemini
       c.beginPath(); c.arc(cx, cy, R * 1.24, 0, Math.PI * 2);
-      const bg = c.createRadialGradient(cx, cy - R * 0.4, R * 0.15, cx, cy, R * 1.3);
-      bg.addColorStop(0, 'rgba(22, 32, 58, 0.72)');
-      bg.addColorStop(1, 'rgba(6, 9, 18, 0.6)');
-      c.fillStyle = bg; c.fill();
+      const bgGrad = c.createRadialGradient(cx, cy - R * 0.4, R * 0.15, cx, cy, R * 1.3);
+      bgGrad.addColorStop(0, 'rgba(22, 32, 58, 0.72)');
+      bgGrad.addColorStop(1, 'rgba(6, 9, 18, 0.6)');
+      c.fillStyle = bgGrad; c.fill();
       c.lineWidth = 1.4; c.strokeStyle = 'rgba(255,255,255,0.14)'; c.stroke();
-
-      const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25, sweep = a1 - a0, maxK = 320;
-      const speed = U.clamp(kmh, 0, maxK);
 
       // Ana yay
       c.lineCap = 'round';
@@ -178,18 +188,12 @@
       // Kırmızı bölge
       c.beginPath(); c.arc(cx, cy, R, a0 + sweep * (248 / maxK), a1);
       c.strokeStyle = 'rgba(255, 70, 80, 0.55)'; c.lineWidth = R * 0.075; c.stroke();
-      // Hız yayı
-      if (speed > 0.6) {
-        c.save();
-        c.shadowColor = boosting ? 'rgba(90, 210, 255, 0.9)' : 'rgba(255, 110, 30, 0.85)';
-        c.shadowBlur = 16;
-        const g = c.createLinearGradient(cx - R, cy, cx + R, cy);
-        if (boosting) { g.addColorStop(0, '#42c8ff'); g.addColorStop(1, '#d2f7ff'); }
-        else { g.addColorStop(0, '#ffc04d'); g.addColorStop(1, '#ff4a2c'); }
-        c.strokeStyle = g; c.lineWidth = R * 0.06;
-        c.beginPath(); c.arc(cx, cy, R, a0, a0 + sweep * (speed / maxK)); c.stroke();
-        c.restore();
-      }
+
+      const fg = this.speedoFg;
+      fg.width = Math.round(w * dpr); fg.height = Math.round(h * dpr);
+      c = fg.getContext('2d');
+      c.setTransform(dpr, 0, 0, dpr, 0, 0);
+      c.clearRect(0, 0, w, h);
 
       // Çentikler ve sayılar
       c.textAlign = 'center'; c.textBaseline = 'middle';
@@ -209,6 +213,45 @@
           c.fillText(String(v), cx + Math.cos(a) * (R * 0.655), cy + Math.sin(a) * (R * 0.655));
         }
       }
+    }
+
+    drawSpeedo(kmh, gear, boosting) {
+      const c = this.speedoCtx;
+      const w = this.speedoW, h = this.speedoH, dpr = this.speedoDpr;
+      if (!w || !h) return;
+      if (!this._speedoBuiltKey) this._buildSpeedoCache();
+      const last = this._lastSpeedo;
+      if (last.kmh === kmh && last.gear === gear && last.boosting === boosting) return;
+      last.kmh = kmh; last.gear = gear; last.boosting = boosting;
+      const cx = w / 2, cy = h / 2 - 2, R = Math.min(w, h) * 0.385;
+      const accent = boosting ? '#7ee4ff' : '#ff7a2a';
+      const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25, sweep = a1 - a0, maxK = 320;
+      const speed = U.clamp(kmh, 0, maxK);
+
+      // Arka plan + ana yay + kırmızı bölge
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      c.clearRect(0, 0, Math.round(w * dpr), Math.round(h * dpr));
+      c.drawImage(this.speedoBg, 0, 0);
+      c.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      // Hız yayı
+      if (speed > 0.6) {
+        c.save();
+        c.shadowColor = boosting ? 'rgba(90, 210, 255, 0.9)' : 'rgba(255, 110, 30, 0.85)';
+        c.shadowBlur = 16;
+        const g = c.createLinearGradient(cx - R, cy, cx + R, cy);
+        if (boosting) { g.addColorStop(0, '#42c8ff'); g.addColorStop(1, '#d2f7ff'); }
+        else { g.addColorStop(0, '#ffc04d'); g.addColorStop(1, '#ff4a2c'); }
+        c.strokeStyle = g; c.lineWidth = R * 0.06; c.lineCap = 'round';
+        c.beginPath(); c.arc(cx, cy, R, a0, a0 + sweep * (speed / maxK)); c.stroke();
+        c.restore();
+      }
+
+      // Çentikler ve sayılar (önceden çizilmiş katman)
+      c.save();
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      c.drawImage(this.speedoFg, 0, 0);
+      c.restore();
 
       // Hız ibresi (çevrede parlıyor)
       const an = a0 + sweep * (speed / maxK);
@@ -225,6 +268,7 @@
       // Dijital hız
       c.save();
       c.fillStyle = '#ffffff';
+      c.textAlign = 'center'; c.textBaseline = 'middle';
       c.font = 'italic 800 ' + Math.round(R * 0.47) + 'px Bahnschrift, "Segoe UI", Arial, sans-serif';
       c.shadowColor = 'rgba(0,0,0,0.65)'; c.shadowBlur = 8;
       c.fillText(String(Math.round(kmh)), cx, cy + R * 0.36);
@@ -265,7 +309,8 @@
     }
 
     updateLeaderboard(standings, player, raceTime, totalLaps) {
-      const order = standings.map(function (c) { return c.id; }).join(',');
+      let order = '';
+      for (let i = 0; i < standings.length; i++) order += (i ? ',' : '') + standings[i].id;
       if (order !== this.lbOrder) {
         const box = this.el.leaderboard;
         for (const car of standings) {
@@ -279,7 +324,8 @@
         const car = standings[i];
         const r = this.lbRows.get(car.id);
         if (!r) continue;
-        r.pos.textContent = String(i + 1);
+        const posText = String(i + 1);
+        if (r.posText !== posText) { r.posText = posText; r.pos.textContent = posText; }
         let gapText = '';
         if (i === 0 && !car.finished) gapText = 'LİDER';
         else if (car.finished && car.finishTime != null) gapText = U.formatTime(car.finishTime);
@@ -288,7 +334,7 @@
           const sp = Math.max(24, car.speed || 28);
           gapText = gapM < 0.5 ? 'LİDER' : '+' + (gapM / sp).toFixed(1);
         }
-        r.gap.textContent = gapText;
+        if (r.gapText !== gapText) { r.gapText = gapText; r.gap.textContent = gapText; }
       }
     }
 
@@ -310,10 +356,13 @@
 
     updateTelemetry(d) {
       this.drawSpeedo(d.speedKmh, d.gear, d.boosting);
+      const st = this._telemetry;
       const pct = Math.round(U.clamp(d.nitro, 0, 1) * 100);
-      this.el.nitroFill.style.width = pct + '%';
-      this.el.nitro.classList.toggle('boost', !!d.boosting);
-      this.el.nitro.classList.toggle('full', d.nitro >= 0.995);
+      if (pct !== st.pct) { st.pct = pct; this.el.nitroFill.style.width = pct + '%'; }
+      const boost = !!d.boosting;
+      if (boost !== st.boost) { st.boost = boost; this.el.nitro.classList.toggle('boost', boost); }
+      const full = d.nitro >= 0.995;
+      if (full !== st.full) { st.full = full; this.el.nitro.classList.toggle('full', full); }
     }
 
     /* ---------- Geri sayım & mesajlar ---------- */
@@ -366,7 +415,7 @@
       for (const k in this.el.screens) {
         this.el.screens[k].classList.toggle('active', k === name);
       }
-      document.body.classList.toggle('in-race', name !== 'menu');
+      document.body.classList.toggle('in-race', name === 'none');
       this.el.hud.classList.toggle('show', name !== 'menu');
     }
 

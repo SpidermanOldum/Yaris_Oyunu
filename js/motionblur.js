@@ -9,6 +9,8 @@
   const clear = new THREE.Color();
   const frustum = new THREE.Frustum();
   const history = new WeakMap();
+  const changed = [];   // her karede yeniden doldurulur, tahsis yok
+  const active = [];
   let velocity, composite, target, frame, quad, screenCamera;
   let lastTime = 0, serial = 0;
 
@@ -137,8 +139,8 @@
     renderer.getClearColor(clear);
     const background = scene.background;
     const override = scene.overrideMaterial;
-    const changed = [];
-    const active = [];
+    changed.length = 0;
+    active.length = 0;
 
     try {
       renderer.copyFramebufferToTexture(origin, frame);

@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const options = { cellSize: 90, occlusion: true, bakeLights: true, highDistance: 38, billboardDistance: 105 };
-  const vec = new THREE.Vector3(), normal = new THREE.Vector3();
+  const vec = new THREE.Vector3(), normal = new THREE.Vector3(), Y_AXIS = new THREE.Vector3(0, 1, 0);
   const atlasCache = new Map();
 
   // Aynı malzemeli, sabit ve doğrudan çocuk ağları tek çizimde birleştirir.
@@ -184,6 +184,16 @@
       }
     });
     for (const c of candidates) c.box.setFromObject(c.mesh).expandByScalar(0.5);
+    // Hareketsiz sahne nesnelerinin dünya matrisleri dondurulur: her karede yeniden hesaplanmaz.
+    // Işıklar, gökyüzü kubbesi, bulutlar ve animasyonlu balon/bayrak kümeleri hariç tutulur.
+    const dynamic = new Set([track.sky, track.sun, track.sun && track.sun.target]);
+    for (const c of (track.clouds || [])) dynamic.add(c.sp);
+    for (const e of (track._balloonMeshes || [])) dynamic.add(e.mesh);
+    for (const e of (track._flagMeshes || [])) dynamic.add(e.mesh);
+    scene.traverse(function (m) {
+      if (m === scene || m.isLight || m.isSprite || dynamic.has(m)) return;
+      m.matrixAutoUpdate = false;
+    });
     const corner = new THREE.Vector3(), hidden = [];
     return {
       restore: function () { for (const m of hidden) m.visible = true; hidden.length = 0; },
@@ -291,7 +301,7 @@
         visual.lodLevel = level;
       }
       if (level === 2) {
-        rel.applyAxisAngle(new THREE.Vector3(0, 1, 0), -root.rotation.y);
+        rel.applyAxisAngle(Y_AXIS, -root.rotation.y);
         const angle = Math.atan2(rel.x, rel.z);
         const tile = (Math.round(angle / (Math.PI / 4)) + 8) % 8;
         tex.offset.x = tile / 8;
