@@ -29,7 +29,10 @@
     const weatherGrip = climate ? climate.grip : 1;
     const mu = Math.max(0.25, dirt * weatherGrip * (1 - car.tireWear * 0.25));
     car.traction = mu;
-    car.steer += U.clamp((inp.steer || 0) - car.steer, -P.steerRate * dt, P.steerRate * dt);
+    // Oyuncu direksiyonu arcade ayarlı; rakiplerin sürüşü değişmez
+    const H = car.isPlayer ? { rate: 10, base: 3.2, div: 28, corner: 1.9, response: 15 }
+      : { rate: P.steerRate, base: P.yawBase, div: P.yawSpeedDiv, corner: 1, response: 8 };
+    car.steer += U.clamp((inp.steer || 0) - car.steer, -H.rate * dt, H.rate * dt);
     car.shiftTimer = Math.max(0, car.shiftTimer - dt);
     car.damageCooldown = Math.max(0, car.damageCooldown - dt);
     const wheelR = car.visual.wheelRadius || P.wheelRadius;
@@ -68,15 +71,15 @@
     if (!throttle && !brake && Math.abs(vf) < 0.14) vf = 0;
     const friction = (hb ? P.gripHandbrake : P.grip) * mu;
     vl *= Math.exp(-friction * dt);
-    const wantedYaw = -car.steer * P.yawBase / (1 + speed / P.yawSpeedDiv) * Math.min(1, speed / 5) * Math.sign(vf);
-    const maxYaw = limit / Math.max(2, speed);
+    const wantedYaw = -car.steer * H.base / (1 + speed / H.div) * Math.min(1, speed / 5) * Math.sign(vf);
+    const maxYaw = limit * H.corner / Math.max(2, speed);
     const yaw = U.clamp(wantedYaw * (hb ? 1.28 : 1), -maxYaw, maxYaw);
-    car.yawVelocity = U.damp(car.yawVelocity, yaw, 8 * mu, dt);
+    car.yawVelocity = U.damp(car.yawVelocity, yaw, H.response * mu, dt);
     car.yaw += car.yawVelocity * dt;
     car.vx = fx * vf + rx * vl; car.vz = fz * vf + rz * vl;
     car.x += car.vx * dt; car.z += car.vz * dt;
     car.vf = vf; car.vl = vl; car.speed = Math.hypot(car.vx, car.vz);
-    car.slip = Math.abs(vl) + Math.max(0, Math.abs(wantedYaw) * speed - limit) * 0.45;
+    car.slip = Math.abs(vl) + Math.max(0, Math.abs(wantedYaw) * speed - limit * H.corner) * 0.45;
     car.acceleration = (vf - before) / dt;
     car.lateralAcceleration = car.yawVelocity * vf;
     car.braking = brake > 0.1 && vf > 0.3 || hb && speed > 0.8;

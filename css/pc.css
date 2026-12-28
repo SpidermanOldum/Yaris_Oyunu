@@ -1,0 +1,26 @@
+/* PC arayüzü: sade, mat, düşük parlaklık */
+:root { --pc-bg: rgba(14,17,21,.86); --pc-line: rgba(255,255,255,.09); --pc-text: #d8dde3; --pc-dim: #8a929c; --pc-acc: #c8a45d; }
+#screen-menu { background: linear-gradient(90deg, rgba(10,12,15,.94) 0 420px, rgba(10,12,15,.45) 560px, transparent 75%) !important; }
+.menu-content { width: 400px !important; max-width: 92vw; padding: 3vh 32px !important; gap: 0 !important; }
+.menu-brand .kicker, .menu-brand .tagline { display: none !important; }
+.logo { font-style: normal !important; font-size: 34px !important; letter-spacing: .14em; line-height: 1.1 !important; margin: 0 0 22px !important; }
+.logo span { display: inline !important; background: none !important; -webkit-text-fill-color: var(--pc-text) !important; color: var(--pc-text) !important; filter: none !important; text-shadow: none !important; font-style: normal !important; font-size: inherit !important; font-weight: 600 !important; }
+.logo .logo-2 { -webkit-text-fill-color: var(--pc-acc) !important; margin-left: .3em; }
+.menu-options .opt-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 7px 0 !important; margin: 0 !important; border-bottom: 1px solid var(--pc-line); }
+.opt-label { font-size: 12px !important; letter-spacing: .04em !important; color: var(--pc-dim) !important; width: auto !important; }
+.map-info { display: none; }
+.chip, .world-select, #screen-menu select { border-radius: 3px !important; border: 1px solid transparent !important; background: transparent !important; color: var(--pc-dim) !important; box-shadow: none !important; font-size: 12px !important; font-weight: 500 !important; letter-spacing: 0 !important; padding: 5px 9px !important; }
+#screen-menu select { border-color: var(--pc-line) !important; color: var(--pc-text) !important; background: #12161b !important; }
+.chip.active { color: var(--pc-text) !important; background: rgba(255,255,255,.09) !important; border-color: var(--pc-line) !important; }
+.btn-primary { border-radius: 3px !important; background: var(--pc-acc) !important; color: #15120b !important; box-shadow: none !important; font-style: normal !important; font-size: 15px !important; font-weight: 600 !important; justify-content: center; margin-top: 18px !important; animation: none !important; }
+.btn-ghost, .icon-btn { border-radius: 3px !important; box-shadow: none !important; }
+#screen-menu div:has(> .mc-item), #screen-menu div:has(> div > .mc-item) { display: none !important; }
+.panel { background: var(--pc-bg) !important; border: 1px solid var(--pc-line) !important; border-radius: 4px !important; box-shadow: none !important; }
+/* oyun içi */
+#leaderboard, #minimap, #nitro, #vehicle-status, .timer-chip, #hud .panel { background: rgba(14,17,21,.5) !important; border-color: var(--pc-line) !important; border-radius: 3px !important; box-shadow: none !important; }
+#leaderboard { transform: scale(.82); transform-origin: top left; }
+#minimap { transform: scale(.85); transform-origin: bottom left; }
+#speedo { transform: scale(.78); transform-origin: bottom right; }
+#fx-vignette { opacity: .35; }
+.environment-hud { top: auto !important; bottom: 6px !important; opacity: .18; transform: scale(.85); transform-origin: bottom center; background: rgba(14,17,21,.7) !important; transition: opacity .2s; }
+.environment-hud:hover, .environment-hud:focus-within { opacity: 1; }

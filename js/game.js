@@ -984,8 +984,7 @@
       const sf = this._shadowFrame;
       this.renderer.shadowMap.needsUpdate = sf < 0 || sf % cfg.shadow === 0;
       this._shadowFrame = sf < 0 ? 1 : sf + 1;
-      this.renderer.render(this.scene, this.camera);
-      NR.motionBlur(this.renderer, this.camera, this.scene);
+      NR.screenFx(this, cfg);
       NR.godRays(this.renderer, this.camera);
       if (cfg.bloom && NR.bloom) NR.bloom(this.renderer, this.camera);
       if (cfg.grade && NR.postFx) NR.postFx(this.renderer);
