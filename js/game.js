@@ -12,10 +12,10 @@
   // bloom: parlak bölgelerde ışık taşması (yalnızca bilgisayar modu, üst iki kalite kademesi).
   // bloom: parlak bölgelerde ışık taşması, grade: sinematik renk düzenleme (yalnızca bilgisayar modu).
   const QUALITY = [
-    { dpr: [1, 2], shadow: [4, 1], reflect: [6, 1], ai: [0, 6], smoke: [8, 14], blur: [6, 12], mbSkip: [1, 1], rays: [12, 48], mb: [0, 1], bloom: [0, 1], grade: [0, 1] },
-    { dpr: [0.85, 1.5], shadow: [5, 2], reflect: [8, 2], ai: [0, 12], smoke: [6, 11], blur: [5, 10], mbSkip: [1, 1], rays: [10, 40], mb: [0, 1], bloom: [0, 1], grade: [0, 1] },
-    { dpr: [0.72, 1], shadow: [6, 2], reflect: [10, 3], ai: [0, 12], smoke: [5, 9], blur: [4, 8], mbSkip: [2, 1], rays: [8, 32], mb: [0, 1], bloom: [0, 0], grade: [0, 1] },
-    { dpr: [0.6, 1], shadow: [8, 3], reflect: [14, 4], ai: [0, 18], smoke: [4, 6], blur: [3, 6], mbSkip: [2, 2], rays: [6, 24], mb: [0, 1], bloom: [0, 0], grade: [0, 1] }
+    { dpr: [1, 2], shadow: [6, 3], reflect: [8, 3], ai: [0, 12], smoke: [8, 14], blur: [6, 12], mbSkip: [1, 1], rays: [12, 48], mb: [0, 1], bloom: [0, 1], grade: [0, 1] },
+    { dpr: [0.85, 1.5], shadow: [8, 4], reflect: [12, 4], ai: [0, 18], smoke: [6, 11], blur: [5, 10], mbSkip: [1, 1], rays: [10, 40], mb: [0, 1], bloom: [0, 1], grade: [0, 1] },
+    { dpr: [0.72, 1], shadow: [10, 6], reflect: [16, 6], ai: [0, 24], smoke: [5, 9], blur: [4, 8], mbSkip: [2, 1], rays: [8, 32], mb: [0, 1], bloom: [0, 1], grade: [0, 1] },
+    { dpr: [0.6, 0.8], shadow: [12, 8], reflect: [24, 9], ai: [0, 36], smoke: [4, 6], blur: [3, 6], mbSkip: [2, 2], rays: [6, 24], mb: [0, 1], bloom: [0, 1], grade: [0, 1] }
   ];
 
   function _cmpStandings(a, b) {
@@ -71,6 +71,8 @@
 
       this.track = new NR.Track(this.scene, this.renderer, NR.mapConfig(this.settings.map));
       this.sceneOptimization = NR.optimizeTrack(this.track);
+      this.distanceCuller = NR.makeDistanceCuller(this.scene, false);
+      this._applyShadowSize();
       this.effects = new NR.Effects(this.scene);
       this.audio = new NR.AudioEngine();
       this.audio.setMuted(this.settings.muted);
@@ -300,6 +302,8 @@
       this.track = null;
       this.openWorld = new NR.OpenWorld(this.scene, this.renderer, this);
       this.sceneOptimization = { restore: function () {}, update: function () {} };
+      this.distanceCuller = NR.makeDistanceCuller(this.scene, true);
+      this._applyShadowSize();
       this.effects = new NR.Effects(this.scene);
       this.cars = [];
       this._buildCars();
@@ -353,6 +357,8 @@
       this.scene = new THREE.Scene();
       this.track = new NR.Track(this.scene, this.renderer, NR.mapConfig(this.settings.map));
       this.sceneOptimization = NR.optimizeTrack(this.track);
+      this.distanceCuller = NR.makeDistanceCuller(this.scene, false);
+      this._applyShadowSize();
       this.effects = new NR.Effects(this.scene);
       this.cars = []; this._buildCars();
       this._selectRecords();
@@ -769,7 +775,7 @@
       NR.cubeSizeP = mobile ? 128 : 512;
       NR.cubeSizeAI = mobile ? 96 : 256;
       NR.pmremEvery = mobile ? 4 : 2;
-      NR.shadowSize = mobile ? 512 : 2048;
+      NR.shadowSize = mobile ? 512 : 4096;
       if (this.renderer) NR.maxAniso = Math.min(this.renderer.capabilities.getMaxAnisotropy(), mobile ? 4 : 16);
       if (NR.optimization) {
         NR.optimization.highDistance = mobile ? 18 : 38;
@@ -805,7 +811,7 @@
       });
     }
 
-    // Yansıma küplerini yeni boyutla hemen yeniden üretir; eski dokuya bakan envMap kalmaz.
+    // Küpleri serbest bırakır. Yeni yüzler sonraki karelere dağıtılır.
     _rebuildReflections() {
       const cars = this.cars;
       if (!cars || !cars.length) return;
@@ -813,13 +819,9 @@
         const r = car.visual.reflect;
         if (r && r.dispose) r.dispose();
       }
-      for (const car of cars) {
-        const r = car.visual.reflect;
-        if (r) r(this.renderer, this.scene);
-      }
       this.reflectionFrame = 0;
       this._aiReflectCursor = 0;
-      this._aiEnvReady = true;
+      this._aiEnvReady = false;
     }
 
     // Menüdeki "TELEFON MODU" / "BİLGİSAYAR MODU" seçimi; anında uygulanır ve kaydedilir.
@@ -841,6 +843,7 @@
         this._refreshCarVisuals(true);
         this._applyAniso();
       }
+      if (this.environment) this.environment.update(0);
       this._save();
       if (this.hud) this.hud.setMenuSelection(this.settings.difficulty, this.settings.laps, this.settings.mode, this.settings.playMode);
     }
@@ -856,6 +859,12 @@
         dpr: q.dpr[t], shadow: q.shadow[t], reflect: q.reflect[t], ai: q.ai[t], smoke: q.smoke[t],
         blur: q.blur[t], mbSkip: q.mbSkip[t], rays: q.rays[t], mb: q.mb[t], bloom: q.bloom[t], grade: q.grade[t]
       };
+      const shadowCap = this.renderer.capabilities.maxTextureSize;
+      const shadowSize = Math.min(shadowCap, mobile ? 512 : [4096, 2048, 2048, 1024][level]);
+      if (NR.shadowSize !== shadowSize) {
+        NR.shadowSize = shadowSize;
+        this._applyShadowSize();
+      }
       if (NR.setSmokeSteps) NR.setSmokeSteps(q.smoke[t]);
       if (NR.motionBlur && NR.motionBlur.settings) {
         NR.motionBlur.settings.taps = q.blur[t];
@@ -890,17 +899,18 @@
     _samplePerf(raw) {
       if (this._perfWarmup > 0) { this._perfWarmup--; return; }
       if (document.hidden || this.worldBusy) return;
-      if (!(raw > 0) || raw > 0.25) { this._perfFrames = 0; this._perfSum = 0; return; }
+      if (!(raw > 0) || !Number.isFinite(raw)) return;
+      raw = Math.min(raw, 0.5);
       if (this._perfCooldown > 0) { this._perfCooldown -= raw; return; }
       this._perfFrames++;
       this._perfSum += raw;
       const touch = this._profile === 'mobile';
-      if (this._perfFrames < (touch ? 30 : 50)) return;
+      if (this._perfFrames < 20) return;
       const avg = this._perfSum / this._perfFrames;
       this._perfFrames = 0;
       this._perfSum = 0;
-      const slow = touch ? 0.0225 : 0.023;
-      const fast = touch ? 0.0125 : 0.0135;
+      const slow = 0.030;
+      const fast = touch ? 0.020 : 0.019;
       let next = this._qualityLevel;
       if (avg > slow && this._qualityLevel < QUALITY.length - 1) {
         next = this._qualityLevel + 1;
@@ -948,13 +958,17 @@
       const frozen = this.state === 'PAUSED' || (this.state === 'FINISHED' && this.resultsShown);
       if (frozen && !this._needsRender) return;
       this.update(dt);
+      if (this.state === 'MENU' && !this._needsRender && now < (this._nextMenuRender || 0)) return;
       this._needsRender = false;
       this.render();
-      if (!frozen) this._samplePerf(raw);
+      if (this.state === 'MENU') this._nextMenuRender = now + (this._profile === 'mobile' ? 50 : 33);
+      if (!frozen && this.state !== 'MENU') this._samplePerf(raw);
     }
 
     render() {
       this.sceneOptimization.restore();
+      this.distanceCuller.restore();
+      this.distanceCuller.update(this.camera, this.scene.fog ? this.scene.fog.far : (NR.viewProfiles[this._profile] || NR.viewProfiles.pc).distance);
       for (const car of this.cars) if (car.visual.updateLod) car.visual.updateLod(this.camera);
       if (this.openWorld) this.openWorld.updateLod(this.camera);
       const cfg = this._qualityCfg || QUALITY[0];
@@ -974,10 +988,6 @@
             break;
           }
         }
-      } else if (!this._aiEnvReady) {
-        // Telefon modu: rakip yansıma küpleri yalnızca bir kez doldurulur, her karede yenilenmez.
-        this._aiEnvReady = true;
-        for (const c of this.cars) if (!c.isPlayer && c.visual.reflect) c.visual.reflect(this.renderer, this.scene);
       }
       this.sceneOptimization.update(this.camera);
       this.renderer.shadowMap.autoUpdate = false;
@@ -1411,7 +1421,7 @@
       g.rotation.y = car.yaw;
       // Tekerlekler
       car.wheelSpin -= (car.vf * dt) / (v.wheelRadius || P.wheelRadius);
-      const steerVis = -car.steer * P.steerVisual;
+      const steerVis = car.isPlayer && Number.isFinite(car.steerAngle) ? -car.steerAngle : -car.steer * P.steerVisual;
       for (const w of v.wheels) {
         w.spinner.rotation.x = car.wheelSpin;
         if (w.front) w.pivot.rotation.y = steerVis * 0.85;
@@ -1712,7 +1722,7 @@
       } else {
         const dist = mode.dist + speedK * 0.65 - (p.boost ? 0.3 : 0);
         const h = mode.height + speedK * 0.15;
-        const side = -p.steer * 0.42 * (0.4 + speedK);
+        const side = p.isPlayer ? U.clamp(-(p.lateralAcceleration || 0) * 0.023, -0.38, 0.38) : -p.steer * 0.42 * (0.4 + speedK);
         const bx = p.x - fx * dist + rx * side, bz = p.z - fz * dist + rz * side;
         const lx = p.x + fx * mode.lookAhead, lz = p.z + fz * mode.lookAhead;
         if (w) {
@@ -1722,17 +1732,20 @@
           this._desiredPos.set(bx, this.track.heightAt(p.s - dist) + h, bz);
           this._desiredLook.set(lx, this.track.heightAt(p.s + mode.lookAhead) + mode.lookHeight, lz);
         }
-        this._desiredFov = mode.fov + speedK * 12 + (p.boost ? 6 : 0);
+        this._desiredFov = mode.fov + speedK * 8 + (p.boost ? 4 : 0);
       }
     }
 
     _updateChaseCamera(dt) {
       const p = this.player;
-      this.camYaw += U.wrapAngle(p.yaw - this.camYaw) * (1 - Math.exp(-5.5 * dt));
+      const velocityYaw = Math.atan2(-p.vx * Math.sign(p.vf || 1), -p.vz * Math.sign(p.vf || 1));
+      const slipFollow = U.clamp((Math.abs(p.vf) - 3) / 10, 0, 1) * 0.28;
+      const heading = p.yaw + U.wrapAngle(velocityYaw - p.yaw) * slipFollow;
+      this.camYaw += U.wrapAngle(heading - this.camYaw) * (1 - Math.exp(-16 * dt));
       this._computeChaseDesired();
       const bumper = CFG.cameraModes[this.cameraModeIndex].bumper;
-      this.camPos.lerp(this._desiredPos, 1 - Math.exp(-(bumper ? 18 : 7.5) * dt));
-      this.camLook.lerp(this._desiredLook, 1 - Math.exp(-11 * dt));
+      this.camPos.lerp(this._desiredPos, 1 - Math.exp(-(bumper ? 24 : 10) * dt));
+      this.camLook.lerp(this._desiredLook, 1 - Math.exp(-15 * dt));
       this.camFov += (this._desiredFov - this.camFov) * (1 - Math.exp(-4.5 * dt));
       this.camera.position.copy(this.camPos);
       if (p.boost) {
@@ -1747,6 +1760,9 @@
         this.shake *= Math.exp(-6.5 * dt);
       }
       this.camera.lookAt(this.camLook);
+      const rollTarget = U.clamp((p.lateralAcceleration || 0) * 0.0022, -0.022, 0.022);
+      this.driveCamRoll = U.damp(this.driveCamRoll || 0, bumper ? 0 : rollTarget, 6, dt);
+      this.camera.rotateZ(this.driveCamRoll);
       this.camera.fov = this.camFov;
       this.camera.updateProjectionMatrix();
     }

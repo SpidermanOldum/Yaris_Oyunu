@@ -7,12 +7,62 @@
     rally: [1250, 455, 0.38], gt: [1620, 590, 0.34], stock: [1550, 490, 0.44]
   };
 
+  // Hıza ve lastik tutuşuna bağlı direksiyon ile yanal hız modeli.
+  function playerHandling(car, initialVf, finalVf, initialVl, mu, speed, hb, dt) {
+    const wb = P.wheelBase, lr = wb * 0.57;
+    const count = Math.max(1, Math.ceil(dt * 120)), h = dt / count;
+    let vf = initialVf, vl = initialVl, yaw = car.yaw, omega = -car.yawVelocity;
+    let lateral = 0;
+    const dv = (finalVf - initialVf) / count;
+    const longG = Math.min(0.8, Math.abs(finalVf - initialVf) / dt / (9.81 * mu * 1.2));
+    const circle = Math.sqrt(1 - longG * longG);
+    let steerAngle = 0;
+    for (let i = 0; i < count; i++) {
+      const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+      const rx = Math.cos(yaw), rz = -Math.sin(yaw);
+      const v = Math.abs(vf);
+      const grip = 9.81 * mu * (2.15 + Math.min(0.40, v * v * 0.00008)) * circle;
+      const wheelAngle = car.steer * 0.72;
+      const kinematicRate = v * Math.tan(0.72) / wb;
+      const gripRate = grip / Math.max(2.5, v);
+      const rate = kinematicRate / Math.sqrt(1 + Math.pow(kinematicRate / gripRate, 2));
+      const targetOmega = Math.sign(vf) * car.steer * rate * (hb ? 1.18 : 1.02);
+      const nextOmega = omega + (targetOmega - omega) * (1 - Math.exp(-(hb ? 9 : 18) * h));
+      // El freni arka aksın yanal tutuşunu azaltır. Normal sürüşte kayma bastırılır.
+      const drift = Math.min(1, v / 12) * (hb ? 0.20 : 0.035);
+      const targetVl = nextOmega * lr - Math.sign(nextOmega) * v * drift;
+      const ay = U.clamp(nextOmega * vf + (targetVl - vl) * (hb ? 4 : 9), -grip, grip);
+      lateral = ay;
+      steerAngle = wheelAngle * (1 - 0.72 * U.clamp(v / 55, 0, 1));
+      let wx = fx * (vf + dv) + rx * (vl + ay * h), wz = fz * (vf + dv) + rz * (vl + ay * h);
+      // Yanal lastik kuvveti tek başına aracın kinetik enerjisini artırmasın.
+      const maxSpeed = Math.max(0, Math.hypot(vf, vl) + Math.abs(vf + dv) - Math.abs(vf));
+      const actualSpeed = Math.hypot(wx, wz);
+      if (actualSpeed > maxSpeed && actualSpeed > 0) {
+        wx *= maxSpeed / actualSpeed; wz *= maxSpeed / actualSpeed;
+      }
+      yaw -= nextOmega * h;
+      const nx = -Math.sin(yaw), nz = -Math.cos(yaw);
+      vf = wx * nx + wz * nz;
+      vl = wx * Math.cos(yaw) - wz * Math.sin(yaw);
+      omega = nextOmega;
+      car.x += wx * h; car.z += wz * h;
+      car.vx = wx; car.vz = wz;
+    }
+    car.yaw = yaw; car.yawVelocity = -omega;
+    car.vf = vf; car.vl = vl; car.speed = Math.hypot(car.vx, car.vz);
+    car.slip = Math.abs(vl);
+    car.lateralAcceleration = lateral;
+    car.steerAngle = steerAngle;
+  }
+
   function reset(car) {
     const p = profiles[car.def.style] || profiles.hyper;
     car.mass = p[0]; car.engineTorque = p[1]; car.dragArea = p[2] * 2.1;
     car.gear = 1; car.rpm = 900; car.shiftTimer = 0; car.fuel = 55;
     car.damage = 0; car.tireWear = 0; car.damageCooldown = 0;
     car.acceleration = 0; car.lateralAcceleration = 0; car.yawVelocity = 0;
+    car.steerAngle = 0; car.pedalGas = 0; car.pedalBrake = 0; car.reverseHold = 0;
     car.suspension = { heave: 0, velocity: 0, pitch: 0, pitchV: 0, roll: 0, rollV: 0 };
     repairVisual(car.visual);
   }
@@ -30,14 +80,24 @@
     const mu = Math.max(0.25, dirt * weatherGrip * (1 - car.tireWear * 0.25));
     car.traction = mu;
     // Oyuncu direksiyonu arcade ayarlı; rakiplerin sürüşü değişmez
-    const H = car.isPlayer ? { rate: 10, base: 3.2, div: 28, corner: 1.9, response: 15 }
-      : { rate: P.steerRate, base: P.yawBase, div: P.yawSpeedDiv, corner: 1, response: 8 };
-    car.steer += U.clamp((inp.steer || 0) - car.steer, -H.rate * dt, H.rate * dt);
+    const H = car.isPlayer ? { rate: 10, base: 3.2, div: 28, corner: 1.6, response: 14, grip: 1.45 }
+      : { rate: P.steerRate, base: P.yawBase, div: P.yawSpeedDiv, corner: 1, response: 8, grip: 1 };
+    const steerRate = car.isPlayer ? (Math.abs(inp.steer || 0) < Math.abs(car.steer) ? 28 : 22) : H.rate;
+    car.steer += U.clamp((inp.steer || 0) - car.steer, -steerRate * dt, steerRate * dt);
     car.shiftTimer = Math.max(0, car.shiftTimer - dt);
     car.damageCooldown = Math.max(0, car.damageCooldown - dt);
     const wheelR = car.visual.wheelRadius || P.wheelRadius;
-    const throttle = car.fuel > 0 ? U.clamp(inp.throttle || 0, 0, 1) : 0;
-    const brake = U.clamp(inp.brake || 0, 0, 1), hb = !!inp.handbrake;
+    let throttle = car.fuel > 0 ? U.clamp(inp.throttle || 0, 0, 1) : 0;
+    let brake = U.clamp(inp.brake || 0, 0, 1);
+    const hb = !!inp.handbrake;
+    if (car.isPlayer) {
+      car.pedalGas = U.damp(car.pedalGas || 0, throttle, throttle ? 12 : 18, dt);
+      car.pedalBrake = U.damp(car.pedalBrake || 0, brake, brake ? 16 : 22, dt);
+      if (car.pedalGas < 0.002 && !throttle) car.pedalGas = 0;
+      if (car.pedalBrake < 0.002 && !brake) car.pedalBrake = 0;
+      car.reverseHold = brake > 0.5 && vf < 0.5 ? (car.reverseHold || 0) + dt : 0;
+      throttle = car.fuel > 0 ? car.pedalGas : 0; brake = car.pedalBrake;
+    }
     let rpm = Math.max(900, speed / wheelR * 9.5493 * ratios[car.gear - 1] * 3.4);
     if (car.shiftTimer === 0) {
       if (rpm > 6900 && car.gear < 6) { car.gear++; car.shiftTimer = 0.18; }
@@ -59,7 +119,9 @@
     else vf += drive * dt;
     if (brake) {
       if (vf > 0.3) vf = Math.max(0, vf - Math.min(30 * (1 - car.damage * 0.3), limit * 1.9) * brake * dt);
-      else if (!throttle && car.fuel > 0) vf = Math.max(-P.reverseMax, vf - P.reverseAccel * brake * engineHealth * dt);
+      else if (!throttle && car.fuel > 0 && (!car.isPlayer || car.reverseHold > 0.22)) {
+        vf = Math.max(-P.reverseMax, vf - P.reverseAccel * brake * engineHealth * dt);
+      }
     }
     if (hb) vf -= Math.sign(vf) * Math.min(Math.abs(vf), P.handbrakeDecel * mu * dt);
     let grade = 0;
@@ -69,7 +131,16 @@
     const rolling = Math.sign(vf) * Math.min(Math.abs(vf) / dt, 0.14 + (surface ? surface.drag * speed : 0));
     vf -= (aero + rolling + (throttle === 0 ? 0.024 * vf : 0) + 9.81 * grade) * dt;
     if (!throttle && !brake && Math.abs(vf) < 0.14) vf = 0;
-    const friction = (hb ? P.gripHandbrake : P.grip) * mu;
+    if (car.isPlayer) {
+      playerHandling(car, before, vf, vl, mu, speed, hb, dt);
+      car.acceleration = (car.vf - before) / dt;
+      car.braking = brake > 0.1 && car.vf > 0.3 || hb && speed > 0.8;
+      car.handbrake = hb; car.throttle = throttle;
+      car.fuel = Math.max(0, car.fuel - dt * (0.0005 + throttle * (car.rpm / 7000) * 0.011 + (car.boost ? 0.014 : 0)));
+      car.tireWear = Math.min(1, car.tireWear + dt * car.slip * speed * 0.0000015);
+      return;
+    }
+    const friction = (hb ? P.gripHandbrake : P.grip * H.grip) * mu;
     vl *= Math.exp(-friction * dt);
     const wantedYaw = -car.steer * H.base / (1 + speed / H.div) * Math.min(1, speed / 5) * Math.sign(vf);
     const maxYaw = limit * H.corner / Math.max(2, speed);

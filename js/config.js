@@ -4,6 +4,12 @@ window.NR = window.NR || {};
 (function () {
   'use strict';
 
+  // Görüş mesafeleri metre cinsindendir.
+  NR.viewProfiles = {
+    pc: { distance: 680, fogStart: 420 },
+    mobile: { distance: 340, fogStart: 210 }
+  };
+
   NR.CFG = {
     name: 'NİTRO ROTASI',
     storageKey: 'nitro-rotasi-save-v1',

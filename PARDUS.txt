@@ -1,0 +1,13 @@
+NİTRO ROTASI V25 — Pardus / Linux
+
+Arşivi bir klasöre çıkartın. Terminalde bu klasöre girip
+sh oyna.sh
+komutunu çalıştırın. Tarayıcıda http://127.0.0.1:8123/ adresini açın.
+Python 3 veya Node.js gerekir. Sunucuyu Ctrl+C ile durdurabilirsiniz.
+
+index.html dosyasını doğrudan açmak yerine yerel sunucuyu kullanın.
+Tarayıcı WebGL 2 desteklemelidir. Güncel Firefox veya Chromium kullanabilirsiniz.
+Araçlar, doğa modelleri ve PBR dokuları assets klasöründedir.
+
+GitHub Pages üzerinde sunucu komutu gerekmez. index.html, css, js, vendor
+ve assets klasörlerini aynı dizin yapısıyla yayımlayın.

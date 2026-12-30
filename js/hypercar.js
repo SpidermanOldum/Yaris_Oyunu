@@ -359,12 +359,16 @@
     // Çevreyi araç konumundan altı yüzlü HDR dokuya kaydeder.
     let reflect = null, rt = null, cube = null, face = -1, cycle = 0;
     const reflectionMaterials = [paint, carbon, glass, chrome, rimMat];
+    const fallbackMaps = reflectionMaterials.map(function (m) { return m.envMap; });
     reflect = function (renderer, scene) {
       if (!rt) {
         rt = new THREE.WebGLCubeRenderTarget(isPlayer ? (NR.cubeSizeP || 512) : (NR.cubeSizeAI || 256), { type: THREE.HalfFloatType });
         cube = new THREE.CubeCamera(0.3, 5000, rt);
         cube.position.y = 1.0;
         group.add(cube);
+        cube.coordinateSystem = renderer.coordinateSystem;
+        cube.updateCoordinateSystem();
+        face = 0;
       }
       const shadows = renderer.shadowMap.autoUpdate, needs = renderer.shadowMap.needsUpdate;
       const visible = group.visible, oldTarget = renderer.getRenderTarget();
@@ -372,17 +376,16 @@
       group.visible = false;
       try {
         group.updateMatrixWorld(true);
-        if (face < 0) {
-          cube.update(renderer, scene);
-          for (const m of reflectionMaterials) { m.envMap = rt.texture; m.needsUpdate = true; }
-          face = 0;
-        } else {
-          renderer.setRenderTarget(rt, face);
-          renderer.clear();
-          renderer.render(scene, cube.children[face]);
-          face = (face + 1) % 6;
-          // PMREM küçültmesi her turda değil, belirli aralıkla yenilenir; yansıma farkı seçilmez.
-          if (face === 0 && (cycle++ % (NR.pmremEvery || 2)) === 0) rt.texture.needsPMREMUpdate = true;
+        renderer.setRenderTarget(rt, face);
+        renderer.clear();
+        renderer.render(scene, cube.children[face]);
+        face = (face + 1) % 6;
+        // PMREM yalnızca tamamlanan küplerde yenilenir.
+        if (face === 0) {
+          if (cycle === 0) {
+            for (const m of reflectionMaterials) { m.envMap = rt.texture; m.needsUpdate = true; }
+          }
+          if ((cycle++ % (NR.pmremEvery || 2)) === 0) rt.texture.needsPMREMUpdate = true;
         }
       } finally {
         renderer.setRenderTarget(oldTarget);
@@ -391,6 +394,9 @@
       }
     };
     reflect.dispose = function () {
+      if (rt) {
+        reflectionMaterials.forEach(function (m, i) { m.envMap = fallbackMaps[i]; m.needsUpdate = true; });
+      }
       if (rt) { rt.dispose(); rt = null; }
       if (cube) { group.remove(cube); cube = null; }
       face = -1;

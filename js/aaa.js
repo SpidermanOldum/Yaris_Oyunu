@@ -11,7 +11,7 @@
   C.fog_fragment = [
     '#ifdef USE_FOG',
     ' float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);',
-    ' float low = exp(-max(vFogY, 0.0) * 0.09) * (1.0 - exp(-max(vFogDepth - 35.0, 0.0) * 0.0032)) * 0.42;',
+    ' float low = exp(-max(vFogY, 0.0) * 0.09) * (1.0 - exp(-max(vFogDepth - 100.0, 0.0) * 0.0018)) * 0.22;',
     ' fogFactor = 1.0 - (1.0 - fogFactor) * (1.0 - low);',
     ' vec3 air = mix(fogColor, fogColor * vec3(0.82, 0.92, 1.15), smoothstep(150.0, 900.0, vFogDepth));',
     ' gl_FragColor.rgb = mix(gl_FragColor.rgb, air, fogFactor);',

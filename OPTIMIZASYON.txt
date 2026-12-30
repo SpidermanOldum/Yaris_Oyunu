@@ -1,23 +1,23 @@
-NİTRO ROTASI — Optimizasyonlar
+NİTRO ROTASI — v21 optimizasyon
+
+Görüş
+PC modunda en uzak görüş sınırı 680 m, telefon modunda 340 m.
+Sis açık havada daha uzakta başlar. Fırtına ve kar görüşü azaltır.
+Sabit nesneler hücrelere ayrılır ve görünürlük sınırlarıyla elenir.
+Açık dünyadaki birleşik bina geometrisi de hücreler halinde çizilir.
+
+Çizim yükü
+Gölgeler artık PC'de her karede yeniden oluşturulmaz.
+Dinamik yansıma küplerinin yüzleri farklı karelere dağıtılır.
+Menü çizimi PC'de yaklaşık 30, telefon modunda yaklaşık 20 kare/s ile sınırlanır.
+Yarışın güncellenmesi bu menü sınırından etkilenmez.
+
+Uyarlama
+Oyun kare sürelerini ölçerek 30 FPS hedefi için mevcut kalite kademelerini kullanır.
+Gerekirse iç çözünürlüğü ve gölge haritası boyutunu düşürür.
+Model, doku ve malzemeler değiştirilmemiştir.
+30 FPS donanıma, tarayıcıya ve sahneye bağlıdır ve garanti edilemez.
 
 Başlatma
-ZIP dosyasını çıkarıp yaris-oyunu/index.html dosyasını WebGL destekli tarayıcıda açın.
-
-Yapılan değişiklikler
-- Frustum culling: sabit instance kümeleri 90 m hücrelere ayrılır. Three.js hücre sınırlarını kullanarak görünmeyen kümeleri eler.
-- Occlusion culling: tribün arka duvarlarının tamamen örttüğü, gölge atmayan sabit kümeler çizimden çıkarılır. Kontrol muhafazakârdır.
-- Draw call batching: araç gövdesi ve jantlardaki uygun sabit parçalar malzemeye göre birleştirilir.
-- LOD: rakip araçlarda ayrıntılı model, düşük poligonlu model ve sekiz yönlü billboard kullanılır. Oyuncu aracı ayrıntılı kalır.
-- Billboard atlasları prosedürel olarak üretilir.
-- Light baking: sabit tribün yüzeylerinde ortam ve güneş ışığı köşe renklerine işlenir.
-- Object pooling: parçacıklar boş yuva listesiyle yeniden kullanılır ve yalnızca etkin parçacıklar güncellenir.
-- Mesh quantization: uygun birleştirilmiş araç geometrilerinde konumlar 16 bit, normaller 16 bit olarak saklanır. Özel shader kullanan malzemeler korunur.
-- Procedural generation: mevcut tohumlu üretim korunur. Çim yerleşimindeki yol sorguları hücre diziniyle hızlandırılır.
-- Yansımalar dört karede bir güncellenir. Gölge haritası 1024 çözünürlükte ve iki karede bir güncellenir.
-
-Ayarlar
-js/optimization.js içindeki options nesnesi hücre boyutunu, örtülme kontrolünü, tribün ışık işlemesini ve LOD mesafelerini belirler. Işık işleme ve hücre boyutu sahne kurulurken uygulanır.
-js/motionblur.js içindeki settings nesnesi hareket bulanıklığını kontrol eder.
-
-Doğrulama
-JavaScript sözdizimi ve Three.js ile yerel sahne birleştirme, ışık işleme, hücre bölme ve LOD geçiş testleri kontrol edildi. Gerçek tarayıcıda görüntü ve FPS ölçümü tamamlanmadı. Görsel sonuç ve performans kazancı donanıma bağlıdır.
+ZIP'i çıkarıp OYNA.bat dosyasını çalıştırın. Node.js gerekir.
+Alternatif olarak klasörü herhangi bir yerel HTTP sunucusunda açabilirsiniz.

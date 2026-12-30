@@ -1,7 +1,7 @@
 /* NİTRO ROTASI — statik sahne, araç ayrıntı seviyeleri ve görünürlük */
 (function () {
   'use strict';
-  const options = { cellSize: 90, occlusion: true, bakeLights: true, highDistance: 38, billboardDistance: 105 };
+  const options = { cellSize: 90, occlusion: true, bakeLights: false, highDistance: 38, billboardDistance: 105 };
   const vec = new THREE.Vector3(), normal = new THREE.Vector3(), Y_AXIS = new THREE.Vector3(0, 1, 0);
   const atlasCache = new Map();
 
@@ -195,12 +195,16 @@
       m.matrixAutoUpdate = false;
     });
     const corner = new THREE.Vector3(), hidden = [];
+    const frustum = new THREE.Frustum(), projectionView = new THREE.Matrix4();
     return {
       restore: function () { for (const m of hidden) m.visible = true; hidden.length = 0; },
       update: function (camera) {
         if (!options.occlusion || !occluders.length) return;
+        camera.updateMatrixWorld();
+        projectionView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+        frustum.setFromProjectionMatrix(projectionView);
         for (const c of candidates) {
-          if (!c.mesh.visible || c.box.containsPoint(camera.position)) continue;
+          if (!c.mesh.visible || !frustum.intersectsBox(c.box) || c.box.containsPoint(camera.position)) continue;
           for (const wall of occluders) {
             if (wall.containsPoint(camera.position)) continue;
             let covered = true;
@@ -209,6 +213,70 @@
               if (!segmentHits(camera.position, corner, wall)) { covered = false; break; }
             }
             if (covered) { c.mesh.visible = false; hidden.push(c.mesh); break; }
+          }
+        }
+      }
+    };
+  };
+
+  // Dünya koordinatlarında oluşturulan birleşik geometriyi uzamsal hücrelere ayırır.
+  // Hücreler aynı köşe verisini paylaşır ve yalnızca kendi üçgenlerini çizer.
+  NR.addStaticCells = function (scene, mesh) {
+    const src = mesh.geometry, p = src.getAttribute('position'), ix = src.getIndex();
+    const count = ix ? ix.count : p.count, cells = new Map(), size = 180;
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+    for (let i = 0; i < count; i += 3) {
+      const ia = ix ? ix.getX(i) : i, ib = ix ? ix.getX(i + 1) : i + 1, ic = ix ? ix.getX(i + 2) : i + 2;
+      a.fromBufferAttribute(p, ia); b.fromBufferAttribute(p, ib); c.fromBufferAttribute(p, ic);
+      const key = Math.floor((a.x + b.x + c.x) / (3 * size)) + ',' + Math.floor((a.z + b.z + c.z) / (3 * size));
+      let cell = cells.get(key);
+      if (!cell) { cell = { indices: [], box: new THREE.Box3() }; cells.set(key, cell); }
+      cell.indices.push(ia, ib, ic);
+      cell.box.expandByPoint(a).expandByPoint(b).expandByPoint(c);
+    }
+    for (const cell of cells.values()) {
+      const geo = new THREE.BufferGeometry();
+      for (const name of Object.keys(src.attributes)) geo.setAttribute(name, src.attributes[name]);
+      geo.setIndex(cell.indices);
+      geo.boundingBox = cell.box;
+      geo.boundingSphere = cell.box.getBoundingSphere(new THREE.Sphere());
+      const part = new THREE.Mesh(geo, mesh.material);
+      part.castShadow = mesh.castShadow; part.receiveShadow = mesh.receiveShadow;
+      part.userData.distanceStatic = true;
+      scene.add(part);
+    }
+  };
+
+  // Sabit kümeleri tamamen görüş sınırı dışına çıktıklarında çizimden çıkarır.
+  NR.makeDistanceCuller = function (scene, split) {
+    const instances = [], cells = [], hidden = [];
+    // Doğa modellerinin yükseltme listeleri bu nesneleri doğrudan kullanır.
+    const managed = new Set((NR.openFill || []).map(function (e) { return e.m; }));
+    scene.traverse(function (m) {
+      if (m.isInstancedMesh && m.frustumCulled && m.visible) instances.push(m);
+      if (m.userData.distanceStatic && m.geometry.boundingSphere) {
+        cells.push({ mesh: m, sphere: m.geometry.boundingSphere.clone() });
+      }
+    });
+    for (const m of instances) {
+      const mats = Array.isArray(m.material) ? m.material : [m.material];
+      if (!mats.every(function (mat) { return mat && mat.fog !== false && !mat.transparent; })) continue;
+      const parts = split && !m.userData.oldTree && !managed.has(m) ? splitInstances(m) : [];
+      for (const part of (parts.length ? parts : [m])) {
+        if (!part.boundingSphere) part.computeBoundingSphere();
+        if (part.boundingSphere) cells.push({ mesh: part, sphere: part.boundingSphere.clone() });
+      }
+    }
+    scene.updateMatrixWorld(true);
+    for (const cell of cells) cell.sphere.applyMatrix4(cell.mesh.matrixWorld);
+    return {
+      restore: function () { for (const m of hidden) if (!m.userData.photoReplaced) m.visible = true; hidden.length = 0; },
+      update: function (camera, distance) {
+        if (!Number.isFinite(distance)) return;
+        for (const cell of cells) {
+          const m = cell.mesh, s = cell.sphere, limit = distance + s.radius + 12;
+          if (m.visible && camera.position.distanceToSquared(s.center) > limit * limit) {
+            m.visible = false; hidden.push(m);
           }
         }
       }

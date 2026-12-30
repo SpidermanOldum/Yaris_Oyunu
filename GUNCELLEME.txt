@@ -1,3 +1,88 @@
+NİTRO ROTASI — v25 Işık, yansıma ve çevre
+
+- Gökyüzünün güneş, gün saati ve bulut durumuna bağlı aydınlatma haritası
+  oluşturulur. Metal ve pürüzlü yüzeyler sahne aydınlatmasını kullanır.
+- GLB oyuncu araçlarına sahneden güncellenen küp yansımaları eklendi.
+  Küp yüzleri karelere dağıtılarak güncellenir.
+- PC profilinde zamansal kenar yumuşatma ve kamera/araç hızına bağlı
+  hareket bulanıklığı bulunur. Araçların hareketi ayrı hız tamponuna
+  yazılır. Mobil profilde bu ekran efektleri kapalıdır.
+- Asfaltın renk değişimleri ve lastik aşınma izleri güçlendirildi.
+- Şehir pistine kaldırım babaları, saksılar ve sokak ayrıntıları,
+  kayalık vadiye kaya ve çakıl kümeleri eklendi.
+- Statik ışıkla boyanmış yüzeyler yerine değişen ışığı alan malzemeler
+  kullanılır. Gerçek zamanlı küp yansımaları ek GPU yükü oluşturabilir.
+
+NİTRO ROTASI — v24 Görsel bütünlük ve fotoğraf tabanlı PBR
+
+- Asfalt için 4K kaynak ve 2K sürüm eklendi. PC profili bildirilen
+  bellek yeterliyse 4K asfaltı seçer.
+- Çakıl, kaya, çimen, toprak, beton kaldırım ve duvar için 2K PBR
+  renk, normal ve pürüzlülük haritaları kullanılır.
+- Arazi yüzeyleri yükseklik ve renk bölgelerine göre harmanlanır.
+- Yol işaretleri korunur. Asfalt tekrarını azaltmak için renk örnekleri harmanlanır.
+- Evler, cepheler, kayalar ve uzak tepelerde ortak yüzey ayrıntıları kullanılır.
+- Açık dünyada eski ağaçların yeni doğa modelleriyle değiştirilmesi düzeltildi.
+- Kaynaklar ve lisanslar assets/pbr/KAYNAKLAR.txt dosyasındadır.
+
+Chrome'da yarış, açık dünya ve PBR shader derleme kontrolleri yapıldı.
+Yüksek çözünürlüklü dokular daha fazla bellek kullanabilir.
+
+NİTRO ROTASI — v23 Hızlı direksiyon ayarı
+
+Direksiyon giriş ve merkezleme hızları, viraj tutuşu ve kamera dönüş
+tepkisi yükseltildi. Önceki sürümün fizik yapısı ve optimizasyonları korunur.
+
+NİTRO ROTASI — v22 Direksiyon ve sürüş tepkisi
+
+- Oyuncu direksiyonunun giriş ve geri dönüş hızı artırıldı.
+- Yanal tutuş ve dönüş hızı, hıza ve yol tutuşuna göre yeniden ayarlandı.
+- Yüksek hızda dönüş tepkisi güçlendirildi, normal sürüşte kayma dengelendi.
+- El freni, ıslak zemin ve ters yönde sürüş desteği korunur.
+- Takip kamerası yön değişikliklerine daha hızlı tepki verir.
+- Önceki sürümün görüş mesafesi ve performans ayarları korunur.
+
+Doğrulama
+Direksiyon 30, 60 ve 120 FPS simülasyonlarında, iki yönde ve farklı
+görüş hızlarında test edildi. Islak zemin ve el freni senaryoları kontrol edildi.
+
+NİTRO ROTASI — v21 Görüş mesafesi ve performans
+
+PC ve telefon için ayrı görüş sınırları, açık dünya için uzamsal geometri
+hücreleri ve mesafe elemesi eklendi. Gölge ve yansıma güncellemeleri zamana
+yayıldı. 30 FPS hedefi için mevcut uyarlamalı kalite sistemi ayarlandı.
+Model ve dokular korunur. Donanıma bağlı olarak iç çözünürlük ve gölge
+haritası küçülebilir. Ayrıntılar OPTIMIZASYON.txt dosyasındadır.
+
+NİTRO ROTASI — PC v20 Arayüz güncellemesi
+
+- Yeni sürüş merkezi ve canlı sahne seçim özeti.
+- Yarış ve açık dünya seçimleri, araç ve harita ayarları yeniden düzenlendi.
+- Grafik, hava ve saat ayarları açılır bölümlere taşındı.
+- Yarış HUD'ı, sonuç ve duraklatma ekranları ortak görsel stile kavuştu.
+- Dünya ayarları yarış sırasında sağ üstteki düğmeden açılır.
+- Dar ve yatay dokunmatik ekranlar için uyarlanmış menü.
+- v19 sürüş fiziği korunur.
+
+Doğrulama
+Chrome'da menü ve yarış HUD'ı görüntülendi. Mod seçimi, dünya ayarları
+ve yarış başlatma düğmesi otomatik kontrol edildi. Sürüş simülasyon
+testleri geçti. Fiziksel telefon üzerinde dokunmatik testi yapılmadı.
+
+NİTRO ROTASI — PC v19 Sürüş güncellemesi
+
+- Oyuncu aracı için ön ve arka aks lastik kuvvetleriyle direksiyon modeli.
+- Hıza bağlı direksiyon açısı, kademeli gaz ve fren tepkisi.
+- El freni sırasında arka aks tutuşunun azalması.
+- Geri vitese geçişte kısa fren beklemesi.
+- Hız vektörünü izleyen kamera, hafif gövde yatışı ve güncellenmiş görüş açısı.
+- Botların sürüş modeli korunur.
+
+Doğrulama
+JavaScript sözdizimi ve yerel sürüş simülasyonları kontrol edildi.
+Düz sürüş, dönüş, fren, geri vites ve 30/60/120 Hz tutarlılığı test edildi.
+Gerçek klavye ile uzun yarış ve öznel sürüş hissi testi yapılmadı.
+
 NİTRO ROTASI — Çevre ve görüntü güncellemesi
 
 Başlatma
@@ -216,3 +301,4 @@ GitHub Pages için ZIP'i çıkarıp içindeki index.html, js, css, assets ve
 vendor klasörlerini sitenin mevcut dosyalarının üzerine yükleyin; ZIP'in
 kendisini yüklemek siteyi güncellemez. Yerelde OYNA.bat ile HTTP üzerinden
 çalıştırın; index.html dosyasını doğrudan file:// ile açmayın.
+

@@ -817,7 +817,9 @@
       }
       trunks.instanceMatrix.needsUpdate = true;
       this.scene.add(trunks);
+      trunks.userData.oldPine = true;
       for (const lm of layerMeshes) {
+        lm.mesh.userData.oldHide = true;
         lm.mesh.instanceMatrix.needsUpdate = true;
         if (lm.mesh.instanceColor) lm.mesh.instanceColor.needsUpdate = true;
         this.scene.add(lm.mesh);

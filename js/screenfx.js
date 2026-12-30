@@ -2,9 +2,10 @@
 (function () {
   'use strict';
   const touch = matchMedia('(pointer: coarse)').matches;
-  const FX = { ao: 0.75, ssr: 0.5, dof: 0, taa: 0 };   // 0 = kapalı
+  const FX = { ao: 0.75, ssr: 0.5, dof: 0, taa: 0.72 };   // 0 = kapalı
   const u_proj = new THREE.Matrix4(), u_inv = new THREE.Matrix4(), size = new THREE.Vector2(), zero = new THREE.Vector2(), vp = new THREE.Matrix4(), prevVP = new THREE.Matrix4();
-  let rt, frame, history, mat, quad, cam, depthMat, n = 0, fresh = true, wetness = 0, rain = 0;
+  let rt, frame, history, mat, quad, cam, depthMat, n = 0, fresh = true, wetness = 0, rain = 0, lastScene = null;
+  const lastCamera = new THREE.Vector3();
 
   const E = NR.Environment.prototype, envUpdate = E.update;
   E.update = function (dt) { envUpdate.call(this, dt); wetness = this.wetness; rain = this.rain; };
@@ -14,13 +15,13 @@
   function init() {
     depthMat = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
     mat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false,
-      uniforms: { tFrame: { value: null }, tHist: { value: null }, tDepth: { value: null }, uTexel: { value: new THREE.Vector2() },
+      uniforms: { tFrame: { value: null }, tHist: { value: null }, tDepth: { value: null }, tMotion: { value: null }, uMotion: { value: 0 }, uShutter: { value: 0 }, uMaxMotion: { value: 0.018 }, uTaps: { value: 8 }, uTexel: { value: new THREE.Vector2() },
         uProj: { value: new THREE.Matrix4() }, uInvProj: { value: new THREE.Matrix4() }, uProj0: { value: new THREE.Matrix4() }, uReproj: { value: new THREE.Matrix4() },
         uUp: { value: new THREE.Vector3() }, uAO: { value: 0 }, uSSR: { value: 0 }, uDof: { value: 0 }, uTaa: { value: 0 } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
       fragmentShader: `
-        uniform sampler2D tFrame, tHist, tDepth; uniform vec2 uTexel; uniform mat4 uProj, uProj0, uInvProj, uReproj;
-        uniform vec3 uUp; uniform float uAO, uSSR, uDof, uTaa; varying vec2 vUv;
+        uniform sampler2D tFrame, tHist, tDepth, tMotion; uniform vec2 uTexel; uniform mat4 uProj, uProj0, uInvProj, uReproj;
+        uniform vec3 uUp; uniform float uAO, uSSR, uDof, uTaa, uMotion, uShutter, uMaxMotion, uTaps; varying vec2 vUv;
         vec3 viewPos(vec2 uv) { vec4 p = uInvProj * vec4(vec3(uv, texture2D(tDepth, uv).r) * 2.0 - 1.0, 1.0); return p.xyz / p.w; }
         float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
         void main() {
@@ -29,6 +30,12 @@
           vec3 P = viewPos(vUv);
           vec3 N = normalize(cross(dFdx(P), dFdy(P)));
           float dist = -P.z;
+          vec4 hp = uReproj * vec4(P, 1.0), hc = uProj0 * vec4(P, 1.0);
+          vec2 velocity = (hc.xy / max(hc.w, 0.001) - hp.xy / max(hp.w, 0.001)) * 0.5;
+          if (uMotion > 0.0) {
+            vec4 objectMotion = texture2D(tMotion, vUv);
+            if (objectMotion.b > 0.5) velocity = (objectMotion.rg - 0.5) * 0.16;
+          }
           if (uAO > 0.0 && dist < 90.0) {                    // ambient occlusion
             float occ = 0.0, a = hash(gl_FragCoord.xy) * 6.283;
             for (int i = 0; i < 12; i++) {
@@ -61,14 +68,30 @@
             col = mix(col, s / 9.0, blur);
           }
           if (uTaa > 0.0) {                                   // zamansal kenar yumuşatma
-            vec4 h = uReproj * vec4(P, 1.0); vec4 h0 = uProj0 * vec4(P, 1.0); vec2 huv = vUv + (h.xy / h.w - h0.xy / h0.w) * 0.5;
+            vec2 huv = vUv - velocity;
             if (huv.x > 0.0 && huv.x < 1.0 && huv.y > 0.0 && huv.y < 1.0) {
               vec3 lo = texture2D(tFrame, vUv).rgb, hi = lo;
               for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) {
                 vec3 s = texture2D(tFrame, vUv + vec2(x, y) * uTexel).rgb; lo = min(lo, s); hi = max(hi, s);
               }
               vec3 old = texture2D(tHist, huv).rgb;
-              col = mix(col, clamp(old, min(lo, col), max(hi, col)), uTaa);
+              col = mix(col, clamp(old, min(lo, col), max(hi, col)), uTaa * (1.0 - smoothstep(0.002, 0.025, length(velocity)) * 0.8));
+            }
+          }
+          if (uMotion > 0.0) {
+            vec2 smear = velocity * uShutter;
+            smear *= min(1.0, uMaxMotion / max(length(smear), 0.00001));
+            if (length(smear) > max(uTexel.x, uTexel.y) * 0.55) {
+              vec3 sum = col; float weight = 1.0;
+              for (int i = 0; i < 12; i++) {
+                if (float(i) >= uTaps) break;
+                float t = (float(i) + 0.5) / uTaps - 0.5;
+                vec2 q = clamp(vUv + smear * t, vec2(0.001), vec2(0.999));
+                float dz = abs(viewPos(q).z - P.z);
+                float w = 1.0 - smoothstep(0.5, 2.5 + dist * 0.02, dz);
+                sum += texture2D(tFrame, q).rgb * w; weight += w;
+              }
+              col = sum / weight;
             }
           }
           gl_FragColor = vec4(col, 1.0);
@@ -80,7 +103,13 @@
 
   NR.screenFx = function (game, cfg) {
     const r = game.renderer, scene = game.scene, camera = game.camera;
-    if (touch || !cfg.grade) { r.render(scene, camera); fresh = true; return; }
+    if (scene !== lastScene || camera.position.distanceToSquared(lastCamera) > 225) {
+      fresh = true; lastScene = scene;
+      if (NR.motionBlur) NR.motionBlur.reset();
+    }
+    lastCamera.copy(camera.position);
+    if (NR.updateVisualRealism) NR.updateVisualRealism(game);
+    if (!cfg.grade) { if (NR.motionBlur) NR.motionBlur.reset(); r.render(scene, camera); fresh = true; return; }
     if (!mat) init();
     r.getDrawingBufferSize(size);
     if (!rt || frame.image.width !== size.x || frame.image.height !== size.y) {
@@ -115,10 +144,17 @@
     const u = mat.uniforms;
     u.uProj.value.copy(u_proj);
     u.uInvProj.value.copy(u_inv);
-    camera.clearViewOffset();
     u.uProj0.value.copy(u_proj);
     vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     u.uReproj.value.multiplyMatrices(prevVP, camera.matrixWorld);
+    const motion = NR.motionBlur && !fresh ? NR.motionBlur.prepare(game, rt.depthTexture) : null;
+    const ms = NR.motionBlur && NR.motionBlur.settings;
+    u.tMotion.value = motion || frame;
+    u.uMotion.value = motion ? 1 : 0;
+    u.uShutter.value = ms ? ms.shutter : 0;
+    u.uMaxMotion.value = ms ? ms.maxVelocity : 0.018;
+    u.uTaps.value = ms ? Math.max(2, Math.min(12, ms.taps)) : 8;
+    camera.clearViewOffset();
     u.uUp.value.set(0, 1, 0).transformDirection(camera.matrixWorldInverse);
     u.tFrame.value = frame; u.tHist.value = history; u.tDepth.value = rt.depthTexture;
     u.uTexel.value.set(1 / size.x, 1 / size.y);
@@ -133,6 +169,7 @@
     prevVP.copy(vp); fresh = false;
   };
   NR.screenFx.settings = FX;
+  NR.screenFxSettings = FX;
 
   // Göl: pistten en uzak boş noktaya; dalga, Fresnel, derinlik rengi, kıyı köpüğü, yağmur halkaları
   const grass = NR.buildGrass;

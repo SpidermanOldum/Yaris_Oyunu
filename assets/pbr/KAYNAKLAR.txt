@@ -1,0 +1,29 @@
+NİTRO ROTASI — Fotoğraf tabanlı PBR malzemeleri
+
+Renk haritaları sRGB, normal ve roughness haritaları doğrusal veridir.
+Normal haritaları OpenGL (+Y) yönündedir.
+
+Poly Haven — CC0
+Lisans https://polyhaven.com/license
+Asphalt 02, Rob Tuytel
+https://polyhaven.com/a/asphalt_02
+4K orijinal JPG, ayrıca 2K boyutuna indirilmiş sürüm.
+Concrete Pavement, Charlotte Baglioni
+https://polyhaven.com/a/concrete_pavement
+Gravel Road, Amal Kumar
+https://polyhaven.com/a/gravel_road
+Rock 04, Rob Tuytel
+https://polyhaven.com/a/rock_04
+Grass Ground
+https://polyhaven.com/a/grass_ground
+Concrete Wall 001, Dimitrios Savva ve Rico Cilliers
+https://polyhaven.com/a/concrete_wall_001
+Asphalt dışındaki Poly Haven setleri 2K JPG olarak kullanılır.
+
+ambientCG — Ground 037, CC0
+https://ambientcg.com/view?id=Ground037
+Lisans https://docs.ambientcg.com/license/
+2K JPG paketinden renk, OpenGL normal ve roughness haritaları.
+
+Dosyalar oyunla birlikte yerel olarak sunulur. PC profili uygun bellek
+bildirildiğinde asfalt için 4K, diğer durumlarda 2K sürümü seçer.

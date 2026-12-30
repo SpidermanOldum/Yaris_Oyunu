@@ -828,7 +828,7 @@
               const w = 19 + rnd() * 4, d = 24 + rnd() * 8;
               const h = Math.round(8 + tallF * 34 * (0.75 + rnd() * 0.5));
               const hex = pal[Math.floor(rnd() * pal.length)];
-              this._bf.facadeBox(cx, 0, cz, w, h, d, hex, 8, false);
+              this._bf.facadeBox(cx, 0, cz, w, h, d, hex, 8, false); (this._det || (this._det = [])).push([cx, 0, cz, w, h, d]);
               if (h > 15 && rnd() < 0.7) this._bf.facadeBox(cx, h, cz, w * 0.45, 1.3, d * 0.45, 0x6a707a, 8, true);
               this.addBox(cx, cz, w / 2 + 0.3, d / 2 + 0.3, 0);
             }
@@ -1014,7 +1014,7 @@
         const gy = this.heightAt(x, z);
         const w = 7.5 + rnd() * 2, d = 6 + rnd() * 1.6, h = 4.4 + rnd() * 1.6;
         const hex = pal[Math.floor(rnd() * pal.length)], rh = roofPal[Math.floor(rnd() * roofPal.length)];
-        this._bf.facadeBox(x, gy - 1.4, z, w, h + 1.4, d, hex, 8, false);
+        this._bf.facadeBox(x, gy - 1.4, z, w, h + 1.4, d, hex, 8, false); (this._det || (this._det = [])).push([x, gy, z, w, h, d]);
         const top = gy + h, ry = top + 2.1, rc = rgb(rh);
         this._bs.quad([x - w / 2 - 0.4, top, z - d / 2 - 0.4], [x + w / 2 + 0.4, top, z - d / 2 - 0.4], [x + w / 2 + 0.4, ry, z], [x - w / 2 - 0.4, ry, z], [x, top - 1, z], null, rc);
         this._bs.quad([x + w / 2 + 0.4, top, z + d / 2 + 0.4], [x - w / 2 - 0.4, top, z + d / 2 + 0.4], [x - w / 2 - 0.4, ry, z], [x + w / 2 + 0.4, ry, z], [x, top - 1, z], null, rc);
@@ -1038,7 +1038,7 @@
       for (const b of barns) {
         const x = b[0], z = b[1], w = b[2], h = b[3], d = b[4];
         const gy = this.heightAt(x, z), hex = 0x9c3a2e;
-        this._bf.facadeBox(x, gy - 0.8, z, w, h + 0.8, d, hex, 8, true);
+        this._bf.facadeBox(x, gy - 0.8, z, w, h + 0.8, d, hex, 8, true); (this._det || (this._det = [])).push([x, gy, z, w, h, d]);
         const top = gy + h, ry = top + 3.0, rc = rgb(0x4b4f58);
         this._bs.quad([x - w / 2 - 0.5, top, z - d / 2 - 0.5], [x + w / 2 + 0.5, top, z - d / 2 - 0.5], [x + w / 2 + 0.5, ry, z], [x - w / 2 - 0.5, ry, z], [x, top - 1, z], null, rc);
         this._bs.quad([x + w / 2 + 0.5, top, z + d / 2 + 0.5], [x - w / 2 - 0.5, top, z + d / 2 + 0.5], [x - w / 2 - 0.5, ry, z], [x + w / 2 + 0.5, ry, z], [x, top - 1, z], null, rc);
@@ -1202,6 +1202,7 @@
         m.instanceMatrix.needsUpdate = true;
         if (m.instanceColor) m.instanceColor.needsUpdate = true;
         m.castShadow = true; m.receiveShadow = true;
+        m.userData.oldTree = { pine: geo === geoPine, list: list };
         m.computeBoundingSphere();
         this.scene.add(m);
       };
@@ -1387,22 +1388,22 @@
     _flushBuilders() {
       if (this._bf && this._bf.pos.length) {
         const mat = new THREE.MeshStandardMaterial({ map: facadeTexture(), vertexColors: true, roughness: 0.8, metalness: 0.05 });
-        this.scene.add(this._bf.mesh(mat));
+        NR.addStaticCells(this.scene, this._bf.mesh(mat));
       }
       if (this._bs && this._bs.pos.length) {
         const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.06 });
-        this.scene.add(this._bs.mesh(mat));
+        NR.addStaticCells(this.scene, this._bs.mesh(mat));
       }
       if (this._be && this._be.pos.length) {
         const m = this._be.mesh(new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), false);
         m.castShadow = false; m.receiveShadow = false;
-        this.scene.add(m);
+        NR.addStaticCells(this.scene, m);
       }
       if (this._bc && this._bc.pos.length) {
         const mat = new THREE.MeshStandardMaterial({ map: (function () { var t = NR.Tex.crowd(); t.userData.worldOwned = true; return t; })(), vertexColors: true, roughness: 0.9, side: THREE.DoubleSide });
         const m = this._bc.mesh(mat, false);
         m.castShadow = false; m.receiveShadow = true;
-        this.scene.add(m);
+        NR.addStaticCells(this.scene, m);
       }
     }
 

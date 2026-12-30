@@ -78,7 +78,13 @@
       <div class="speedo-wrap"><canvas id="speedo"></canvas></div>
     </div>
 
-    <div class="environment-hud"><span id="environment-status"></span><div class="environment-selects"><select data-environment="weather" aria-label="Hava durumu"><option value="auto">Dinamik hava</option><option value="clear">Açık</option><option value="rain">Yağmur</option><option value="storm">Fırtına</option><option value="snow">Kar</option></select><select data-environment="timeOfDay" aria-label="Günün saati"><option value="cycle">Gündüz-gece döngüsü</option><option value="6">Şafak</option><option value="12">Öğle</option><option value="17">Gün batımı</option><option value="23">Gece</option></select></div><button id="btn-service" type="button">YOL YARDIMI · 5 SN</button></div>
+    <div class="environment-hud">
+      <button id="environment-toggle" type="button" aria-expanded="false" aria-controls="environment-controls"><span class="env-icon" aria-hidden="true">◉</span><span id="environment-status">Dünya</span><span class="env-chevron" aria-hidden="true">⌄</span></button>
+      <div id="environment-controls">
+        <div class="environment-selects"><select data-environment="weather" aria-label="Hava durumu"><option value="auto">Dinamik hava</option><option value="clear">Açık</option><option value="rain">Yağmur</option><option value="storm">Fırtına</option><option value="snow">Kar</option></select><select data-environment="timeOfDay" aria-label="Günün saati"><option value="cycle">Gündüz-gece döngüsü</option><option value="6">Şafak</option><option value="12">Öğle</option><option value="17">Gün batımı</option><option value="23">Gece</option></select></div>
+        <button id="btn-service" type="button">YOL YARDIMI · 5 SN</button>
+      </div>
+    </div>
     <div id="wrong-way">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H4a8 8 0 1 0 8-7z"/></svg>
       TERS YÖN!
@@ -114,98 +120,128 @@
   </div>
 
   <!-- ============ Ana menü ============ -->
-  <section id="screen-menu" class="screen menu-screen active">
+  <section id="screen-menu" class="screen menu-screen active" aria-label="Sürüş merkezi">
     <div class="menu-content">
+      <header class="brand-header">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 40 40"><path d="M4 29 17 10h7L11 29Zm13 0 13-19h7L24 29Z" fill="currentColor"/></svg>
+        </div>
+        <div class="brand-name"><strong>NİTRO ROTASI</strong><span>MOTORSPORT</span></div>
+        <span class="brand-version">PC / V20</span>
+      </header>
+
       <div class="menu-brand">
-        <div class="kicker"><span class="k-dot"></span> GÜN BATIMI GRAND PRIX <span class="k-sep">•</span> YARIŞ &amp; AÇIK DÜNYA</div>
-        <h1 class="logo"><span class="logo-1">NİTRO</span><span class="logo-2">ROTASI</span></h1>
-        <p class="tagline">Virajları kolla, drift at, nitro biriktir. <strong>Yarış pistinde şampiyon ol ya da açık dünyayı keşfet.</strong></p>
+        <div class="kicker"><span class="k-dot"></span> SÜRÜŞ MERKEZİ</div>
+        <h1 class="menu-heading">Yola çık.</h1>
+        <p class="tagline">Sürüş modunu ve aracını seç, rotanı belirle.</p>
       </div>
 
       <div class="menu-options">
-        <div class="opt-row">
-          <div class="opt-label">MOD</div>
-          <div class="chips" role="group" aria-label="Oyun modu">
-            <button class="chip active" type="button" data-play="race" title="6 araçlı, 3 turluk klasik pist yarışı">YARIŞ</button>
-            <button class="chip" type="button" data-play="open" title="Forza tarzı açık dünya: şehir, dağ, göl, ralli, havaalanı; yıldız, hız tuzağı ve sprintler">AÇIK DÜNYA</button>
+        <div class="opt-row mode-row">
+          <div class="opt-label">OYUN MODU</div>
+          <div class="chips segmented" role="group" aria-label="Oyun modu">
+            <button class="chip active" type="button" data-play="race">YARIŞ</button>
+            <button class="chip" type="button" data-play="open">AÇIK DÜNYA</button>
           </div>
         </div>
-        <div class="opt-row world-option race-only">
-          <label class="opt-label" for="map-select">HARİTA</label>
-          <select id="map-select" class="world-select">
-            <option value="circuit">Gün Batımı Pisti</option>
-            <option value="city">Şehir Merkezi</option>
-            <option value="terrain">Kayalık Vadi</option>
-          </select>
+        <div class="selection-grid">
+          <div class="opt-row world-option race-only">
+            <label class="opt-label" for="map-select">HARİTA</label>
+            <select id="map-select" class="world-select">
+              <option value="circuit">Gün Batımı Pisti</option>
+              <option value="city">Şehir Merkezi</option>
+              <option value="terrain">Kayalık Vadi</option>
+            </select>
+          </div>
+          <div class="opt-row world-option car-option">
+            <label class="opt-label" for="car-select">ARAÇ</label>
+            <select id="car-select" class="world-select">
+              <option value="hyper">Ateş GT · Hiper spor</option>
+              <option value="wedge">Mavi Kama · Süper spor</option>
+              <option value="rally">Vadi Ralli · Ralli</option>
+              <option value="gt">Zümrüt GT · Grand tourer</option>
+              <option value="stock">Efsane Klasik · Klasik yarış</option>
+            </select>
+          </div>
         </div>
         <p id="map-info" class="map-info" aria-live="polite"></p>
-        <div class="opt-row world-option">
-          <label class="opt-label" for="car-select">ARAÇ</label>
-          <select id="car-select" class="world-select">
-            <option value="hyper">Ateş GT · Hiper spor</option>
-            <option value="wedge">Mavi Kama · Süper spor</option>
-            <option value="rally">Vadi Ralli · Ralli</option>
-            <option value="gt">Zümrüt GT · Grand tourer</option>
-            <option value="stock">Efsane Klasik · Klasik yarış</option>
-          </select>
-        </div>
-        <div class="opt-row race-only">
-          <div class="opt-label">ZORLUK</div>
-          <div class="chips" role="group" aria-label="Zorluk seviyesi">
-            <button class="chip" type="button" data-diff="easy">KOLAY</button>
-            <button class="chip active" type="button" data-diff="normal">NORMAL</button>
-            <button class="chip" type="button" data-diff="hard">ZOR</button>
+        <div class="race-settings race-only">
+          <div class="opt-row">
+            <div class="opt-label">ZORLUK</div>
+            <div class="chips segmented" role="group" aria-label="Zorluk seviyesi">
+              <button class="chip" type="button" data-diff="easy">KOLAY</button>
+              <button class="chip active" type="button" data-diff="normal">NORMAL</button>
+              <button class="chip" type="button" data-diff="hard">ZOR</button>
+            </div>
+          </div>
+          <div class="opt-row">
+            <div class="opt-label">TUR SAYISI</div>
+            <div class="chips segmented" role="group" aria-label="Tur sayısı">
+              <button class="chip" type="button" data-laps="2">2</button>
+              <button class="chip active" type="button" data-laps="3">3</button>
+              <button class="chip" type="button" data-laps="5">5</button>
+            </div>
           </div>
         </div>
-        <div class="opt-row race-only">
-          <div class="opt-label">TUR SAYISI</div>
-          <div class="chips" role="group" aria-label="Tur sayısı">
-            <button class="chip" type="button" data-laps="2">2 TUR</button>
-            <button class="chip active" type="button" data-laps="3">3 TUR</button>
-            <button class="chip" type="button" data-laps="5">5 TUR</button>
-          </div>
-        </div>
-        <div class="opt-row">
-          <div class="opt-label">GRAFİK</div>
-          <div class="chips" role="group" aria-label="Grafik modu">
-            <button class="chip" type="button" data-mode="mobile" title="Hızlı ayarlar: telefonlar için optimize edilmiş grafikler">TELEFON MODU</button>
-            <button class="chip active" type="button" data-mode="pc" title="Tam kalite: yüksek çözünürlük, gölge, yansıma ve güneş ışınları">BİLGİSAYAR MODU</button>
-          </div>
-        </div>
-        <div class="opt-row environment-options"><div class="opt-label">DÜNYA</div><div class="environment-selects"><select data-environment="weather" aria-label="Hava durumu"><option value="auto">Dinamik hava</option><option value="clear">Açık</option><option value="rain">Yağmur</option><option value="storm">Fırtına</option><option value="snow">Kar</option></select><select data-environment="timeOfDay" aria-label="Günün saati"><option value="cycle">Gündüz-gece döngüsü</option><option value="6">Şafak</option><option value="12">Öğle</option><option value="17">Gün batımı</option><option value="23">Gece</option></select></div></div>
         <button id="btn-start" class="btn-primary" type="button">
           <span id="btn-start-label">YARIŞA BAŞLA</span>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h14m-6-7 7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-7-7 7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
         <button id="btn-fs-menu" class="btn-ghost touch-only fs-only" type="button">TAM EKRANDA OYNA</button>
         <div class="records" id="menu-records"></div>
       </div>
 
-      <div class="menu-controls panel">
-        <div class="mc-title">KONTROLLER</div>
-        <div class="mc-grid mc-keys">
-          <div class="mc-item"><span class="keys"><kbd>W</kbd><kbd>↑</kbd></span><span>Gaz</span></div>
-          <div class="mc-item"><span class="keys"><kbd>S</kbd><kbd>↓</kbd></span><span>Fren / Geri</span></div>
-          <div class="mc-item"><span class="keys"><kbd>A</kbd><kbd>D</kbd><kbd>←</kbd><kbd>→</kbd></span><span>Direksiyon</span></div>
-          <div class="mc-item"><span class="keys"><kbd>Boşluk</kbd></span><span>El freni / Drift</span></div>
-          <div class="mc-item"><span class="keys"><kbd>Shift</kbd></span><span>Nitro</span></div>
-          <div class="mc-item"><span class="keys"><kbd>R</kbd><kbd>C</kbd><kbd>P</kbd><kbd>M</kbd></span><span>Yola dön • Kamera • Duraklat • Ses</span></div>
+      <details class="menu-details">
+        <summary>Görüntü ve dünya ayarları</summary>
+        <div class="details-body">
+          <div class="opt-row">
+            <div class="opt-label">GRAFİK</div>
+            <div class="chips segmented" role="group" aria-label="Grafik modu">
+              <button class="chip" type="button" data-mode="mobile">TELEFON</button>
+              <button class="chip active" type="button" data-mode="pc">BİLGİSAYAR</button>
+            </div>
+          </div>
+          <div class="opt-row environment-options">
+            <div class="opt-label">DÜNYA</div>
+            <div class="environment-selects">
+              <select data-environment="weather" aria-label="Hava durumu"><option value="auto">Dinamik hava</option><option value="clear">Açık</option><option value="rain">Yağmur</option><option value="storm">Fırtına</option><option value="snow">Kar</option></select>
+              <select data-environment="timeOfDay" aria-label="Günün saati"><option value="cycle">Gün döngüsü</option><option value="6">Şafak</option><option value="12">Öğle</option><option value="17">Gün batımı</option><option value="23">Gece</option></select>
+            </div>
+          </div>
         </div>
-        <div class="mc-grid mc-touch">
-          <div class="mc-item"><span class="keys"><kbd>◀</kbd><kbd>▶</kbd></span><span>Direksiyon</span></div>
-          <div class="mc-item"><span class="keys"><kbd>GAZ</kbd></span><span>Hızlan</span></div>
-          <div class="mc-item"><span class="keys"><kbd>FREN</kbd></span><span>Fren / Geri</span></div>
-          <div class="mc-item"><span class="keys"><kbd>DRİFT</kbd></span><span>El freni / Drift</span></div>
-          <div class="mc-item"><span class="keys"><kbd>NİTRO</kbd></span><span>Nitro</span></div>
-          <div class="mc-item"><span class="keys"><kbd>▲</kbd> <kbd>⟳</kbd></span><span>Kamera • Yola dön</span></div>
+      </details>
+      <details class="menu-details">
+        <summary>Kontroller</summary>
+        <div class="menu-controls">
+          <div class="mc-grid mc-keys">
+            <div class="mc-item"><span class="keys"><kbd>W</kbd><kbd>↑</kbd></span><span>Gaz</span></div>
+            <div class="mc-item"><span class="keys"><kbd>S</kbd><kbd>↓</kbd></span><span>Fren / Geri</span></div>
+            <div class="mc-item"><span class="keys"><kbd>A</kbd><kbd>D</kbd><kbd>←</kbd><kbd>→</kbd></span><span>Direksiyon</span></div>
+            <div class="mc-item"><span class="keys"><kbd>Boşluk</kbd></span><span>El freni</span></div>
+            <div class="mc-item"><span class="keys"><kbd>Shift</kbd></span><span>Nitro</span></div>
+            <div class="mc-item"><span class="keys"><kbd>R</kbd><kbd>C</kbd><kbd>P</kbd><kbd>M</kbd></span><span>Yol · Kamera · Duraklat · Ses</span></div>
+          </div>
+          <div class="mc-grid mc-touch">
+            <div class="mc-item"><span class="keys"><kbd>◀</kbd><kbd>▶</kbd></span><span>Direksiyon</span></div>
+            <div class="mc-item"><span class="keys"><kbd>GAZ</kbd><kbd>FREN</kbd></span><span>Hızlan / Geri</span></div>
+            <div class="mc-item"><span class="keys"><kbd>DRİFT</kbd><kbd>NİTRO</kbd></span><span>El freni / Nitro</span></div>
+          </div>
         </div>
-      </div>
-
-      <div class="menu-foot">İpucu: Drift yaparak nitro doldur, düzlükte bas. Açık dünyada sarı yıldızları topla, hız tuzağı rekoru kır, turkuaz sprint kapılarından geç!</div>
-      <div class="menu-foot menu-credits">Araç modelleri: “CarConcept” © 2024 Darmstadt Graphics Group GmbH, Eric Chadwick (CC BY 4.0) • “1950s Toy Car” Guido Odendahl, Eric Chadwick (CC0) • Gökyüzü: “Kloppenheim 06 (Pure Sky)” Greg Zaal, Jarod Guest — Poly Haven (CC0).</div>
+      </details>
+      <details class="menu-details credits-details">
+        <summary>Katkılar ve lisanslar</summary>
+        <div class="menu-foot menu-credits">Araç modelleri: “CarConcept” © 2024 Darmstadt Graphics Group GmbH, Eric Chadwick (CC BY 4.0) • “1950s Toy Car” Guido Odendahl, Eric Chadwick (CC0) • Gökyüzü: “Kloppenheim 06 (Pure Sky)” Greg Zaal, Jarod Guest — Poly Haven (CC0).</div>
+      </details>
     </div>
-    <div class="menu-corner">NİTRO ROTASI • v4.0 DİNAMİK SİMÜLASYON • HAVA + FİZİK + HASAR</div>
+    <div class="showcase-top" aria-hidden="true"><span class="live-dot"></span> CANLI SAHNE</div>
+    <div class="showcase-caption" aria-hidden="true">
+      <div class="showcase-rule"></div>
+      <span class="showcase-label">ROTA ÖNİZLEMESİ</span>
+      <strong id="showcase-name">Gün Batımı Pisti</strong>
+      <span id="showcase-car">Ateş GT · Hiper spor</span>
+    </div>
   </section>
+
 
   <!-- ============ Duraklatma ============ -->
   <section id="screen-pause" class="screen dim">
@@ -288,9 +324,19 @@
   <script src="js/environment.js"></script>
   <script src="js/aaa.js"></script>
   <script src="js/screenfx.js"></script>
+  <script src="vendor/eztree.min.js"></script>
   <script src="js/openfill.js"></script>
+  <script src="js/nature.js"></script>
   <script src="js/carfeel.js"></script>
+  <script src="js/asphalt.js"></script>
+  <script src="js/citydetail.js"></script>
+  <script src="js/terrainfx.js"></script>
+<script src="js/photo-surfaces.js"></script>
+<script src="js/motionblur.js"></script>
+<script src="js/visual-realism.js"></script>
+<script src="js/world-dressing.js"></script>
   <script src="js/game.js"></script>
+  <script src="js/interface.js"></script>
   <script src="js/main.js"></script>
 </body>
 </html>

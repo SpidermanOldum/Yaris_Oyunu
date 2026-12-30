@@ -14,7 +14,9 @@
       this.elapsed = 0; this.rain = 0; this.snow = 0; this.cloud = 0.1;
       this.wind = 0.1; this.wetness = 0.12; this.snowCover = 0; this.grip = 1;
       this.daylight = 1; this.lightning = 0; this.nextLightning = 7; this.refresh = 0;
-      this.sunDir = new THREE.Vector3(); this.colors = [new THREE.Color(), new THREE.Color()];
+      this.sunDir = new THREE.Vector3(); this.colors = [new THREE.Color(), new THREE.Color(), new THREE.Color(0x8595a6)];
+      this._right = new THREE.Vector3(); this._up = new THREE.Vector3(); this._focus = new THREE.Vector3();
+      this._statusTime = 0; this._statusEl = document.getElementById('environment-status');
       this.materials = []; this.lights = [];
       const materials = new Set();
       this.scene.traverse(o => {
@@ -75,6 +77,7 @@
             float star=step(0.9982,hash(floor(d.xz/(h+0.15)*650.0)));
             col+=star*smoothstep(0.05,0.35,h)*(1.0-uDay)*(1.0-uCloud)*0.7;
             gl_FragColor=vec4(col+uFlash*vec3(0.55,0.62,0.75),1.0);
+            #include <colorspace_fragment>
           }`
       });
       this.sky = new THREE.Mesh(new THREE.SphereGeometry(3300, 24, 16), skyMat);
@@ -155,14 +158,21 @@
       const angle = (this.hour-6)/24*Math.PI*2;
       this.sunDir.set(-Math.cos(angle)*0.55,Math.sin(angle),-Math.cos(angle)*0.84).normalize();
       this.daylight = THREE.MathUtils.smoothstep(this.sunDir.y,-0.12,0.22);
-      world.sunDir.copy(this.sunDir.y > 0 ? this.sunDir : this.sunDir.clone().negate());
+      world.sunDir.copy(this.sunDir);
+      if (this.sunDir.y <= 0) world.sunDir.negate();
       world.sun.intensity = (this.sunDir.y > 0 ? 2.9*this.daylight : 0.24) * (1-this.cloud*0.78);
       world.sun.color.setHex(this.sunDir.y > 0 ? (this.sunDir.y < 0.32 ? 0xffc28a : 0xfff4e7) : 0x8faaff);
       world.sun.shadow.radius = 2.5 + this.cloud*2;
       const ground = game.player ? game._groundOf(game.player) : 0;
       const focus = game.player || { x: 0, z: 0 };
-      world.sun.position.set(focus.x+world.sunDir.x*190,ground+world.sunDir.y*190,focus.z+world.sunDir.z*190);
-      world.sun.target.position.set(focus.x,ground,focus.z); world.sun.target.updateMatrixWorld();
+      // Gölge kamerasını doku pikseline kilitle: kenarlar sürerken titremez
+      const sc=world.sun.shadow.camera, texel=(sc.right-sc.left)/world.sun.shadow.mapSize.x;
+      const L=world.sunDir, R=this._right.set(0,1,0).cross(L).normalize(), U2=this._up.crossVectors(L,R);
+      const f=this._focus.set(focus.x,ground,focus.z), a=f.dot(R), b=f.dot(U2);
+      f.addScaledVector(R,Math.round(a/texel)*texel-a).addScaledVector(U2,Math.round(b/texel)*texel-b);
+      const snapped={x:f.x,z:f.z,y:f.y};
+      world.sun.position.set(snapped.x+world.sunDir.x*190,snapped.y+world.sunDir.y*190,snapped.z+world.sunDir.z*190);
+      world.sun.target.position.set(snapped.x,snapped.y,snapped.z); world.sun.target.updateMatrixWorld();
       for (const l of this.lights) {
         l.intensity = l.isHemisphereLight ? 0.20+this.daylight*(1.0-this.cloud*0.38) : 0.035+this.daylight*0.13;
         if (l.isHemisphereLight) { l.color.setHex(this.daylight > 0.4 ? 0xb7d3ee : 0x516d9e); l.groundColor.setHex(0x252b36); }
@@ -182,8 +192,10 @@
       if (fog) {
         this.colors[0].setHex(this.sunDir.y > 0.1 ? 0xacc8de : 0xdca179);
         this.colors[1].setHex(0x151f34);
-        fog.color.copy(this.colors[1]).lerp(this.colors[0],this.daylight).lerp(new THREE.Color(0x8595a6),this.cloud*this.daylight*0.7);
-        fog.near = U.lerp(190,25,this.cloud); fog.far = U.lerp(1600,280,this.cloud);
+        fog.color.copy(this.colors[1]).lerp(this.colors[0],this.daylight).lerp(this.colors[2],this.cloud*this.daylight*0.7);
+        const view = NR.viewProfiles[game._profile] || NR.viewProfiles.pc;
+        fog.near = U.lerp(view.fogStart,25,this.cloud);
+        fog.far = U.lerp(view.distance,Math.min(280,view.distance),this.cloud);
       }
       this.refresh -= dt;
       if (this.refresh <= 0) {
@@ -215,9 +227,13 @@
         if (visual.lightPool) visual.lightPool.visible = this.daylight < 0.85;
       }
       NR.godRayDirection.copy(this.sunDir); NR.godRayPower = this.daylight*(1-this.cloud)*0.7;
-      const el = document.getElementById('environment-status');
-      const text = String(Math.floor(this.hour)).padStart(2,'0')+':'+String(Math.floor(this.hour%1*60)).padStart(2,'0')+' · '+names[mode]+' · Tutuş '+Math.round(this.grip*100)+'%';
-      if (el && el.textContent !== text) el.textContent = text;
+      this._statusTime -= dt;
+      if (this._statusTime <= 0 || dt === 0) {
+        this._statusTime = 0.25;
+        const el = this._statusEl;
+        const text = String(Math.floor(this.hour)).padStart(2,'0')+':'+String(Math.floor(this.hour%1*60)).padStart(2,'0')+' · '+names[mode]+' · Tutuş '+Math.round(this.grip*100)+'%';
+        if (el && el.textContent !== text) el.textContent = text;
+      }
       if (game.audio && game.audio.ready) game.audio.updateWeather(this.rain,this.wind,game.state==='RACING');
     }
   }
