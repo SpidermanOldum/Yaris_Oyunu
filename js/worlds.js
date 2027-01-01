@@ -12,7 +12,10 @@
       [-30,235],[-78,222],[-100,195],[-100,158],[-128,130]
     ], startLinePoint: [-180,0] },
     terrain: { name: 'Kayalık Vadi', theme: 'terrain', width: 10, curbWidth: 0.45, wallOffset: 0.8,
-      samples: 2400, textureMeters: 9, elevation: true, controlPoints: [
+      samples: 2400, textureMeters: 9, elevation: true, jumps: [
+      { at: 80, rise: 8, fall: 24, h: 0.8 },
+      { at: 1653, rise: 8, fall: 22, h: 0.65 }
+    ], controlPoints: [
       [0,100],[-35,30],[-100,-15],[-155,-65],[-150,-120],[-100,-145],
       [-45,-130],[0,-175],[15,-245],[75,-285],[145,-270],[178,-220],
       [160,-165],[120,-135],[140,-95],[200,-75],[260,-115],[310,-110],

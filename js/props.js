@@ -403,6 +403,25 @@
   }
 
   /* ---------- Kayalar: düzensiz çok yüzlü bloklar ---------- */
+  // UV dikişlerinde de aynı konumdaki köşelerin normallerini birleştirir.
+  function smoothSurface(g, amount) {
+    g.computeVertexNormals();
+    const p=g.attributes.position,n=g.attributes.normal, sums=new Map(), keys=[];
+    const v=new THREE.Vector3();
+    for(let i=0;i<p.count;i++) {
+      const key=[p.getX(i),p.getY(i),p.getZ(i)].map(x=>Math.round(x*10000)).join(',');
+      keys.push(key);
+      if(!sums.has(key)) sums.set(key,new THREE.Vector3());
+      sums.get(key).add(v.set(n.getX(i),n.getY(i),n.getZ(i)));
+    }
+    sums.forEach(x=>x.normalize());
+    for(let i=0;i<p.count;i++) {
+      const a=sums.get(keys[i]);
+      v.set(n.getX(i),n.getY(i),n.getZ(i)).lerp(a,amount).normalize();
+      n.setXYZ(i,v.x,v.y,v.z);
+    }
+    n.needsUpdate=true;
+  }
   function buildRock(dims, seed, detail) {
     const g = new THREE.IcosahedronGeometry(1, detail);
     const pos = g.attributes.position;
@@ -428,14 +447,14 @@
     }
     const uv = g.attributes.uv;
     if (uv) for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 2.0, uv.getY(i) * 1.4);
-    g.computeVertexNormals();
+    smoothSurface(g,.86);
     g.computeBoundingBox(); g.computeBoundingSphere();
     return g;
   }
 
   /* ---------- Kaya çıkıntıları: düzensiz sivri kaya kütleleri ---------- */
   function buildPeak(w, h, d, seed, segRad, segH) {
-    const g = new THREE.SphereGeometry(1, segRad, segH, 0, Math.PI * 2, 0, Math.PI * 0.6);
+    const g = new THREE.SphereGeometry(1, segRad*2, segH*2, 0, Math.PI * 2, 0, Math.PI * 0.6);
     const pos = g.attributes.position, uv = g.attributes.uv;
     const ph = seed * 1.63;
     for (let i = 0; i < pos.count; i++) {
@@ -447,7 +466,7 @@
       pos.setXYZ(i, x * disp * (w / 2), yy, z * disp * (d / 2));
       if (uv) uv.setXY(i, (th / (Math.PI * 2) + 0.5) * 2.2, 0.12 + (yy / h) * 1.35);
     }
-    g.computeVertexNormals();
+    smoothSurface(g,.75);
     return g;
   }
 
@@ -455,7 +474,7 @@
   function buildTyre() {
     const prof = [[0.0, 0.0], [0.20, 0.0], [0.24, 0.0], [0.285, 0.035], [0.30, 0.095], [0.285, 0.155], [0.24, 0.19], [0.20, 0.19]];
     const v2 = prof.map(function (p) { return new THREE.Vector2(p[0], p[1]); });
-    const g = new THREE.LatheGeometry(v2, 14);
+    const g = new THREE.LatheGeometry(v2, 32);
     g.computeBoundingBox(); g.computeBoundingSphere();
     return g;
   }
@@ -465,7 +484,7 @@
     const prof = [[0.0, 0.0], [0.27, 0.0], [0.29, 0.03], [0.29, 0.27], [0.305, 0.30], [0.29, 0.33], [0.29, 0.55],
       [0.305, 0.58], [0.29, 0.61], [0.29, 0.85], [0.27, 0.88], [0.0, 0.88]];
     const v2 = prof.map(function (p) { return new THREE.Vector2(p[0], p[1]); });
-    const g = new THREE.LatheGeometry(v2, 12);
+    const g = new THREE.LatheGeometry(v2, 28);
     g.computeBoundingBox(); g.computeBoundingSphere();
     return g;
   }
@@ -1102,7 +1121,7 @@
     const prof = [[0.0, 0.0], [0.26, 0.0], [0.44, h * 0.07], [0.66, h * 0.19], [0.82, h * 0.34], [0.86, h * 0.50],
       [0.76, h * 0.66], [0.58, h * 0.80], [0.32, h * 0.92], [0.10, h * 0.985], [0.0, h]];
     const v2 = prof.map(function (p) { return new THREE.Vector2(p[0] * k, p[1]); });
-    const g = new THREE.LatheGeometry(v2, 7);
+    const g = new THREE.LatheGeometry(v2, 18);
     const pos = g.attributes.position;
     const ph = seed * 1.31;
     for (let i = 0; i < pos.count; i++) {
@@ -1143,7 +1162,7 @@
     const blobCols = [0x28532a, 0x31622d, 0x3b6f30, 0x487d36, 0x234c2a, 0x2d5c31];
     for (let k = 0; k < opt.blobs.length; k++) {
       const b = opt.blobs[k];
-      const g = new THREE.IcosahedronGeometry(1, 1);
+      const g = new THREE.IcosahedronGeometry(1, 2);
       const pos = g.attributes.position;
       const ph = seed * 0.7 + k * 1.9;
       for (let i = 0; i < pos.count; i++) {
@@ -1154,6 +1173,7 @@
       }
       g.scale(b[3], b[3], b[3]);
       g.translate(b[0], b[1], b[2]);
+      smoothSurface(g,.95);
       colorize(g, function (c, i, x, y) {
         const face = (i / 3) | 0;
         const f = hash2(face, 11, seed + k * 17);
@@ -1249,11 +1269,11 @@
     const mr = paintRock('moss', 11), cr = paintRock('cliff', 37);
     mats.rock = new THREE.MeshStandardMaterial({
       map: canvasTex(mr.canvas), normalMap: canvasTex(normalFromField(mr.field, 128, 6.5), { linear: true }),
-      normalScale: new THREE.Vector2(1.1, 1.1), roughness: 0.95, metalness: 0.0, flatShading: true
+      normalScale: new THREE.Vector2(1.1, 1.1), roughness: 0.95, metalness: 0.0, flatShading: false
     });
     mats.cliff = new THREE.MeshStandardMaterial({
       map: canvasTex(cr.canvas), normalMap: canvasTex(normalFromField(cr.field, 128, 6.0), { linear: true }),
-      normalScale: new THREE.Vector2(1.15, 1.15), roughness: 0.96, metalness: 0.0, flatShading: true
+      normalScale: new THREE.Vector2(1.15, 1.15), roughness: 0.96, metalness: 0.0, flatShading: false
     });
 
     /* --- Ekipman dokuları --- */
@@ -1280,7 +1300,7 @@
       [1.20, 0.52, 0.97], [1.63, 0.60, 1.01], [1.58, 0.73, 1.42], [2.08, 1.25, 1.12],
       [2.19, 0.76, 1.54], [1.94, 1.29, 1.52], [1.69, 0.74, 1.20]
     ];
-    for (let i = 0; i < 7; i++) reg('rockmoss_' + (i + 1), 'rock', buildRock(rockDims[i], 3 + i * 7, 3));
+    for (let i = 0; i < 7; i++) reg('rockmoss_' + (i + 1), 'rock', buildRock(rockDims[i], 3 + i * 7, 4));
 
     /* --- Kaya çıkıntıları (2 varyant, çok loblu) --- */
     const ca = mergeGeos([

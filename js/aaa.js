@@ -104,6 +104,8 @@
           n++;
         }
         mesh.count = n;
+        mesh.name = 'grass_detail';
+        mesh.userData.grassChunk = true;
         mesh.computeBoundingSphere();
         mesh.receiveShadow = true;
         track.scene.add(mesh);

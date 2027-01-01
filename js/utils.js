@@ -33,6 +33,19 @@
   // 42.3 gibi kısa ondalık
   U.fixed = function (v, d) { return (Math.round(v * Math.pow(10, d || 1)) / Math.pow(10, d || 1)).toFixed(d || 1); };
 
+  // Hayalet tur farkı: -0.42 / +0.51
+  U.formatDelta = function (t) {
+    if (t == null || !isFinite(t)) return '--';
+    if (Math.abs(t) < 0.005) return '0.00';
+    return (t < 0 ? '-' : '+') + Math.abs(t).toFixed(2);
+  };
+
+  // Drift puanı: 12.450
+  U.formatScore = function (n) {
+    n = Math.max(0, Math.round(Number(n) || 0));
+    return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  };
+
   U.hexToCss = function (hex) { return '#' + ('000000' + hex.toString(16)).slice(-6); };
 
   // Deterministik rastgele sayı üreteci

@@ -1,0 +1,395 @@
+﻿<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#05070f">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="description" content="NİTRO ROTASI — dinamik gündüz-gece, hava durumu, vites, lastik tutuşu, süspansiyon, yakıt, araç hasarı ve tepkili trafik içeren 3B yarış ve açık dünya oyunu.">
+  <title>NİTRO ROTASI — 3B Yarış Oyunu</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b1224'/%3E%3Cpath d='M10 44 26 16h10L20 44z' fill='%23ff6a1a'/%3E%3Cpath d='M28 44 44 16h10L38 44z' fill='%23ffb347'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/pc.css">
+</head>
+<body>
+  <canvas id="game" aria-label="Yarış alanı"></canvas>
+  <div id="fx-vignette"></div>
+
+  <!-- ============ HUD ============ -->
+  <div id="hud">
+    <div class="hud-left">
+      <div id="open-hud" class="panel">
+        <div class="oh-row"><span class="oh-k">YILDIZ</span><span class="oh-v"><span id="oh-stars">0</span><span id="oh-stars-total" class="oh-total">/30</span></span></div>
+        <div class="oh-sep"></div>
+        <div class="oh-ev"><div class="oh-k" id="oh-ev-k">DURUM</div><div class="oh-v oh-ev-v" id="oh-ev-v">Serbest sürüş</div></div>
+      </div>
+      <div class="hud-corner">
+        <div class="panel pos-panel">
+          <div class="pos-label">SIRA</div>
+          <div class="pos-big"><span id="pos-num">6</span><span class="pos-total">/6</span></div>
+        </div>
+        <div class="panel lap-panel">
+          <div class="lap-label">TUR</div>
+          <div class="lap-big"><span id="lap-num">1</span><span id="lap-total">/3</span></div>
+        </div>
+      </div>
+      <div id="leaderboard" class="panel"></div>
+    </div>
+
+    <div class="hud-top-center">
+      <div class="timer-main" id="race-time">00:00.000</div>
+      <div class="timer-row">
+        <div class="timer-chip"><span class="tc-label">TUR SÜRESİ</span><span class="tc-val" id="cur-lap-time">00:00.000</span></div>
+        <div class="timer-chip"><span class="tc-label">EN İYİ TUR</span><span class="tc-val best" id="best-lap">--:--.---</span></div>
+      </div>
+    </div>
+
+    <div class="hud-right">
+      <button id="btn-cam" class="icon-btn touch-only" type="button" aria-label="Kamerayı değiştir" title="Kamera">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5.5 7.9 7.5H5.5A2.5 2.5 0 0 0 3 10v7.5A2.5 2.5 0 0 0 5.5 20h13a2.5 2.5 0 0 0 2.5-2.5V10a2.5 2.5 0 0 0-2.5-2.5h-2.4L15 5.5H9Zm3 4.3a4.2 4.2 0 1 1 0 8.4 4.2 4.2 0 0 1 0-8.4Zm0 1.8a2.4 2.4 0 1 0 0 4.8 2.4 2.4 0 0 0 0-4.8Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+      </button>
+      <button id="btn-reset" class="icon-btn touch-only" type="button" aria-label="Yola dön" title="Yola dön">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4.5V9h-4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button id="btn-fs" class="icon-btn touch-only fs-only" type="button" aria-label="Tam ekran" title="Tam ekran">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button id="btn-mute" class="icon-btn" type="button" aria-label="Sesi kapat" title="Ses (M)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="wave" d="M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="mute-x" d="M16 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+      </button>
+      <button id="btn-pause" class="icon-btn" type="button" aria-label="Duraklat" title="Duraklat (Esc)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+      </button>
+    </div>
+
+    <div class="hud-bottom-left panel map-wrap">
+      <canvas id="minimap"></canvas>
+      <div class="map-label" id="map-label">PİST HARİTASI</div>
+    </div>
+
+    <div class="hud-bottom-right">
+      <div id="nitro" class="nitro">
+        <div class="nitro-head"><span class="nitro-label">NİTRO</span><span class="nitro-hint">SHIFT ile bas</span></div>
+        <div class="nitro-track"><div id="nitro-fill"></div></div>
+      </div>
+      <div id="vehicle-status" aria-live="off"></div>
+      <div class="speedo-wrap"><canvas id="speedo"></canvas></div>
+    </div>
+
+    <div class="environment-hud">
+      <button id="environment-toggle" type="button" aria-expanded="false" aria-controls="environment-controls"><span class="env-icon" aria-hidden="true">◉</span><span id="environment-status">Dünya</span><span class="env-chevron" aria-hidden="true">⌄</span></button>
+      <div id="environment-controls">
+        <div class="environment-selects"><select data-environment="weather" aria-label="Hava durumu"><option value="auto">Dinamik hava</option><option value="clear">Açık</option><option value="rain">Yağmur</option><option value="storm">Fırtına</option><option value="snow">Kar</option></select><select data-environment="timeOfDay" aria-label="Günün saati"><option value="cycle">Gündüz-gece döngüsü</option><option value="6">Şafak</option><option value="12">Öğle</option><option value="17">Gün batımı</option><option value="23">Gece</option></select></div>
+        <button id="btn-service" type="button">YOL YARDIMI · 5 SN</button>
+      </div>
+    </div>
+    <div id="wrong-way">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H4a8 8 0 1 0 8-7z"/></svg>
+      TERS YÖN!
+    </div>
+    <div id="cam-pill"><span class="cam-prefix">KAMERA</span><span id="cam-name">Takip</span></div>
+    <div id="countdown"></div>
+    <div id="center-msg"><div id="msg-title"></div><div id="msg-sub"></div></div>
+  </div>
+
+  <!-- ============ Dokunmatik kontroller ============ -->
+  <div id="touch" aria-label="Dokunmatik kontroller">
+    <div class="touch-group touch-left">
+      <button type="button" data-act="left" class="steer-btn" aria-label="Sola dön">◀</button>
+      <button type="button" data-act="right" class="steer-btn" aria-label="Sağa dön">▶</button>
+    </div>
+    <div class="touch-group touch-right">
+      <div class="touch-col">
+        <button type="button" data-act="nitro" class="nitro-btn">NİTRO</button>
+        <button type="button" data-act="drift" class="drift-btn">DRİFT</button>
+      </div>
+      <div class="touch-col">
+        <button type="button" data-act="brake" class="brake-btn">FREN</button>
+        <button type="button" data-act="gas" class="gas-btn">GAZ</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Yalnızca telefonda dikey tutulurken gösterilir -->
+  <div id="rotate-hint" role="status">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 9a9 9 0 0 0 2 5.6M20.5 15a9 9 0 0 0-2-5.6M4.6 11.3 5.4 15l3.3-1.6M19.4 12.7l-.8-3.7-3.3 1.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <div class="rh-title">TELEFONU YATAY ÇEVİR</div>
+    <div class="rh-sub">Direksiyon ve pedallar yatay ekran için tasarlandı.</div>
+  </div>
+
+  <!-- ============ Ana menü ============ -->
+  <section id="screen-menu" class="screen menu-screen active" aria-label="Sürüş merkezi">
+    <div class="menu-content">
+      <header class="brand-header">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 40 40"><path d="M4 29 17 10h7L11 29Zm13 0 13-19h7L24 29Z" fill="currentColor"/></svg>
+        </div>
+        <div class="brand-name"><strong>NİTRO ROTASI</strong><span>MOTORSPORT</span></div>
+        <span class="brand-version">PC / V20</span>
+      </header>
+
+      <div class="menu-brand">
+        <div class="kicker"><span class="k-dot"></span> SÜRÜŞ MERKEZİ</div>
+        <h1 class="menu-heading">Yola çık.</h1>
+        <p class="tagline">Sürüş modunu ve aracını seç, rotanı belirle.</p>
+      </div>
+
+      <div class="menu-options">
+        <div class="opt-row mode-row">
+          <div class="opt-label">OYUN MODU</div>
+          <div class="chips segmented" role="group" aria-label="Oyun modu">
+            <button class="chip active" type="button" data-play="race">YARIŞ</button>
+            <button class="chip" type="button" data-play="open">AÇIK DÜNYA</button>
+          </div>
+        </div>
+        <div class="selection-grid">
+          <div class="opt-row world-option race-only">
+            <label class="opt-label" for="map-select">HARİTA</label>
+            <select id="map-select" class="world-select">
+              <option value="circuit">Gün Batımı Pisti</option>
+              <option value="city">Şehir Merkezi</option>
+              <option value="terrain">Kayalık Vadi</option>
+            </select>
+          </div>
+          <div class="opt-row world-option car-option">
+            <label class="opt-label" for="car-select">ARAÇ</label>
+            <select id="car-select" class="world-select">
+              <option value="hyper">Ateş GT · Hiper spor</option>
+              <option value="wedge">Mavi Kama · Süper spor</option>
+              <option value="rally">Vadi Ralli · Ralli</option>
+              <option value="gt">Zümrüt GT · Grand tourer</option>
+              <option value="stock">Efsane Klasik · Klasik yarış</option>
+            </select>
+          </div>
+        </div>
+        <p id="map-info" class="map-info" aria-live="polite"></p>
+        <div class="race-settings race-only">
+          <div class="opt-row">
+            <div class="opt-label">ZORLUK</div>
+            <div class="chips segmented" role="group" aria-label="Zorluk seviyesi">
+              <button class="chip" type="button" data-diff="easy">KOLAY</button>
+              <button class="chip active" type="button" data-diff="normal">NORMAL</button>
+              <button class="chip" type="button" data-diff="hard">ZOR</button>
+            </div>
+          </div>
+          <div class="opt-row">
+            <div class="opt-label">TUR SAYISI</div>
+            <div class="chips segmented" role="group" aria-label="Tur sayısı">
+              <button class="chip" type="button" data-laps="2">2</button>
+              <button class="chip active" type="button" data-laps="3">3</button>
+              <button class="chip" type="button" data-laps="5">5</button>
+            </div>
+          </div>
+        </div>
+        <button id="btn-start" class="btn-primary" type="button">
+          <span id="btn-start-label">YARIŞA BAŞLA</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-7-7 7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button id="btn-fs-menu" class="btn-ghost touch-only fs-only" type="button">TAM EKRANDA OYNA</button>
+        <div class="records" id="menu-records"></div>
+      </div>
+
+      <details class="menu-details">
+        <summary>Görüntü ve dünya ayarları</summary>
+        <div class="details-body">
+          <div class="opt-row">
+            <div class="opt-label">GRAFİK</div>
+            <div class="chips segmented" role="group" aria-label="Grafik modu">
+              <button class="chip" type="button" data-mode="mobile">TELEFON</button>
+              <button class="chip active" type="button" data-mode="pc">BİLGİSAYAR</button>
+            </div>
+          </div>
+          <div class="opt-row environment-options">
+            <div class="opt-label">DÜNYA</div>
+            <div class="environment-selects">
+              <select data-environment="weather" aria-label="Hava durumu"><option value="auto">Dinamik hava</option><option value="clear">Açık</option><option value="rain">Yağmur</option><option value="storm">Fırtına</option><option value="snow">Kar</option></select>
+              <select data-environment="timeOfDay" aria-label="Günün saati"><option value="cycle">Gün döngüsü</option><option value="6">Şafak</option><option value="12">Öğle</option><option value="17">Gün batımı</option><option value="23">Gece</option></select>
+            </div>
+          </div>
+        </div>
+      </details>
+      <details class="menu-details">
+        <summary>Kontroller</summary>
+        <div class="menu-controls">
+          <div class="mc-grid mc-keys">
+            <div class="mc-item"><span class="keys"><kbd>W</kbd><kbd>↑</kbd></span><span>Gaz</span></div>
+            <div class="mc-item"><span class="keys"><kbd>S</kbd><kbd>↓</kbd></span><span>Fren / Geri</span></div>
+            <div class="mc-item"><span class="keys"><kbd>A</kbd><kbd>D</kbd><kbd>←</kbd><kbd>→</kbd></span><span>Direksiyon</span></div>
+            <div class="mc-item"><span class="keys"><kbd>Boşluk</kbd></span><span>El freni</span></div>
+            <div class="mc-item"><span class="keys"><kbd>Shift</kbd></span><span>Nitro</span></div>
+            <div class="mc-item"><span class="keys"><kbd>R</kbd><kbd>C</kbd><kbd>P</kbd><kbd>M</kbd></span><span>Yol · Kamera · Duraklat · Ses</span></div>
+          </div>
+          <div class="mc-grid mc-touch">
+            <div class="mc-item"><span class="keys"><kbd>◀</kbd><kbd>▶</kbd></span><span>Direksiyon</span></div>
+            <div class="mc-item"><span class="keys"><kbd>GAZ</kbd><kbd>FREN</kbd></span><span>Hızlan / Geri</span></div>
+            <div class="mc-item"><span class="keys"><kbd>DRİFT</kbd><kbd>NİTRO</kbd></span><span>El freni / Nitro</span></div>
+          </div>
+        </div>
+      </details>
+      <details class="menu-details credits-details">
+        <summary>Katkılar ve lisanslar</summary>
+        <div class="menu-foot menu-credits">Araç modelleri: “CarConcept” © 2024 Darmstadt Graphics Group GmbH, Eric Chadwick (CC BY 4.0) • “1950s Toy Car” Guido Odendahl, Eric Chadwick (CC0) • Gökyüzü: “Kloppenheim 06 (Pure Sky)” Greg Zaal, Jarod Guest — Poly Haven (CC0).</div>
+      </details>
+    </div>
+    <div class="showcase-top" aria-hidden="true"><span class="live-dot"></span> CANLI SAHNE</div>
+    <div class="showcase-caption" aria-hidden="true">
+      <div class="showcase-rule"></div>
+      <span class="showcase-label">ROTA ÖNİZLEMESİ</span>
+      <strong id="showcase-name">Gün Batımı Pisti</strong>
+      <span id="showcase-car">Ateş GT · Hiper spor</span>
+    </div>
+  </section>
+
+
+  <!-- ============ Duraklatma ============ -->
+  <section id="screen-pause" class="screen dim">
+    <div class="modal panel">
+      <div class="kicker">MOLA</div>
+      <h2>DURAKLATILDI</h2>
+      <p class="modal-sub">Nefeslen, lastikleri soğut. Yolculuk seni bekliyor.</p>
+      <div class="modal-btns">
+        <button id="btn-resume" class="btn-primary" type="button">DEVAM ET</button>
+        <button id="btn-restart-pause" class="btn-ghost" type="button">YENİDEN BAŞLAT</button>
+        <button id="btn-menu-pause" class="btn-ghost" type="button">ANA MENÜ</button>
+      </div>
+      <div class="modal-hint"><span class="kb-hint">Esc / P ile devam et • Boşluk ile de devam edebilirsin</span><span class="touch-hint">Devam etmek için DEVAM ET'e dokun</span></div>
+    </div>
+  </section>
+
+  <!-- ============ Sonuçlar ============ -->
+  <section id="screen-results" class="screen dim" role="dialog" aria-modal="true" aria-labelledby="results-title">
+    <div class="modal results-panel panel">
+      <div class="kicker">YARIŞ SONU</div>
+      <h2 id="results-title">ŞAMPİYON!</h2>
+      <p id="results-sub" class="modal-sub"></p>
+      <div class="result-stats">
+        <div class="rstat"><span class="rs-k">SIRA</span><span class="rs-v" id="res-pos">1.</span></div>
+        <div class="rstat"><span class="rs-k">TOPLAM SÜRE</span><span class="rs-v" id="res-time">00:00.000</span></div>
+        <div class="rstat"><span class="rs-k">EN İYİ TURUN</span><span class="rs-v" id="res-best">00:00.000</span></div>
+        <div class="rstat"><span class="rs-k">EN HIZLI TUR</span><span class="rs-v small" id="res-fastest">--</span></div>
+      </div>
+      <div id="results-list" class="results-list"></div>
+      <div class="modal-btns row">
+        <button id="btn-restart" class="btn-primary" type="button">TEKRAR OYNA</button>
+        <button id="btn-menu" class="btn-ghost" type="button">ANA MENÜYE DÖN</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ Yükleniyor ============ -->
+  <div id="loading">
+    <div class="loading-inner">
+      <div class="loading-logo">NİTRO <span>ROTASI</span></div>
+      <div class="spinner"></div>
+      <div id="loading-status">Motor ısıtılıyor…</div>
+    </div>
+  </div>
+
+  <noscript>
+    <div style="position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;background:#05070f;color:#fff;font-family:sans-serif;text-align:center;padding:24px;">
+      Bu oyunu oynamak için JavaScript'i etkinleştirmelisin.
+    </div>
+  </noscript>
+
+  <script src="vendor/three.min.js"></script>
+  <script src="vendor/three-addons.min.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/worlds.js"></script>
+  <script src="js/utils.js"></script>
+  <script src="js/textures.js"></script>
+  <script src="js/props.js"></script>
+  <script src="js/pom.js"></script>
+  <script src="js/grass.js"></script>
+  <script src="js/worldgen.js"></script>
+  <script src="js/detailworld.js"></script>
+  <script src="js/track.js"></script>
+  <script src="js/optimization.js"></script>
+  <script src="js/godrays.js"></script>
+  <script src="js/bloom.js"></script>
+  <script src="js/postfx.js"></script>
+  <script src="js/car.js"></script>
+  <script src="js/hypercar.js"></script>
+  <script src="js/carpbr.js"></script>
+  <script src="js/assets.js"></script>
+  <script src="js/glbcar.js"></script>
+  <script src="js/carlights.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/effects.js"></script>
+  <script src="js/smoke.js"></script>
+  <script src="js/hud.js"></script>
+  <script src="js/openworld.js"></script>
+  <script src="js/vehiclephysics.js"></script>
+  <script src="js/environment.js"></script>
+  <script src="js/aaa.js"></script>
+  <script src="js/screenfx.js"></script>
+  <script src="vendor/eztree.min.js"></script>
+  <script src="js/openfill.js"></script>
+  <script src="js/nature.js"></script>
+  <script src="js/hdworld.js"></script>
+  <script src="js/carfeel.js"></script>
+  <script src="js/asphalt.js"></script>
+  <script src="js/citydetail.js"></script>
+  <script src="js/terrainfx.js"></script>
+<script src="js/photo-surfaces.js"></script>
+<script src="js/motionblur.js"></script>
+<script src="js/visual-realism.js"></script>
+<script src="js/world-dressing.js"></script>
+<script src="js/road-realism.js"></script>
+<script src="js/quality-lighting.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/interface.js"></script>
+  <script>
+    (function () { var st = window.setTimeout; window.setTimeout = function (fn, d) { return st(fn, d === 8000 ? 300 : d); }; })();
+  </script>  <script src="js/main.js"></script>
+  <div id="dbg" style="position:fixed;left:8px;bottom:8px;color:#7fffbf;font:12px monospace;z-index:99999;white-space:pre;background:rgba(0,0,0,.65);padding:6px"></div>
+  <script>
+    (function () {
+      var q = new URLSearchParams(location.search), box = document.getElementById('dbg'), log = [];
+      function show(t) { log.push(t); box.textContent = log.slice(-14).join('\n'); }
+      window.onerror = function (m, s, l) { show('HATA ' + m + ' @' + l); };
+      var iv = setInterval(function () {
+        var g = window.GAME;
+        if (!g || !g.scene || g.state !== 'MENU' || g.worldBusy) return;
+        clearInterval(iv);
+        try {
+          g.settings.playMode = 'open';
+          g.startSelected();
+          show('açık dünya başlatıldı');
+        } catch (e) { show('start: ' + e.message); }
+        var iv2 = setInterval(function () {
+          if (!g._open || !g.openWorld || !g.player || g.state !== 'RACING') return;
+          clearInterval(iv2);
+          try {
+            var p = g.player, w = g.openWorld;
+            var at = q.get('at');
+            if (at) { var a = at.split(','); p.x = +a[0]; p.z = +a[1]; }
+            if (q.get('yaw')) p.yaw = +q.get('yaw');
+            p.y = w.heightAt(p.x, p.z) + 0.02;
+            g.camYaw = p.yaw;
+            g._snapCamera();
+            var menu = document.getElementById('screen-menu'); if (menu) menu.style.display = 'none';
+            var touch = document.getElementById('loading'); if (touch) touch.style.display = 'none';
+            if (q.get('near')) {
+              var want = q.get('near'), k = 0;
+              (NR.openFill || []).forEach(function (e) { if (e.type !== want) return; var it = e.list[Math.floor(e.list.length / 2)]; k++; if (k === 2) { p.x = it[0] + 16; p.z = it[2] + 16; p.y = w.heightAt(p.x, p.z) + 0.02; g.camYaw = Math.atan2(-(it[0] - p.x), -(it[2] - p.z)); g._snapCamera(); g.camera.position.set(it[0] + 15, w.heightAt(it[0], it[2]) + 6, it[2] + 15); g.camera.lookAt(it[0], w.heightAt(it[0], it[2]) + 2.5, it[2]); g.camera.updateMatrixWorld(true); } });
+            }
+            g.state = 'PAUSED';
+            if (q.get('cam')) { var c = q.get('cam').split(',').map(Number); g.camera.position.set(c[0], c[1], c[2]); g.camera.lookAt(c[3], c[4], c[5]); g.camera.updateMatrixWorld(true); }
+            g.lastTime = performance.now();
+            g.render();
+            show('HAZIR ' + p.x.toFixed(0) + ',' + p.z.toFixed(0) + ' state=' + g.state);
+          } catch (e) { show('post: ' + e.message); }
+        }, 20);
+      }, 150);
+    })();
+  </script>
+</body>
+</html>
+
+
+
+
+
+

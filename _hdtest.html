@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8"><title>HD model testi</title>
+<style>html,body{margin:0;height:100%;background:#101418;overflow:hidden}canvas{display:block}#log{position:fixed;left:8px;top:8px;color:#cfe;font:12px monospace;white-space:pre}</style>
+</head><body>
+<div id="log">yükleniyor…</div>
+<script src="vendor/three.min.js"></script>
+<script src="vendor/three-addons.min.js"></script>
+<script>
+const log = document.getElementById('log');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(1);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x8fb2d8);
+scene.add(new THREE.HemisphereLight(0xffd9c0, 0x3c4066, 1.1));
+scene.add(new THREE.AmbientLight(0x8f9bd0, 0.2));
+const sun = new THREE.DirectionalLight(0xffcf9e, 2.9);
+sun.position.set(-30, 37, -36); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.camera.left = -30; sun.shadow.camera.right = 30; sun.shadow.camera.top = 30; sun.shadow.camera.bottom = -30;
+scene.add(sun);
+const cam = new THREE.PerspectiveCamera(52, innerWidth / innerHeight, 0.1, 400);
+cam.position.set(11, 7.5, 13); cam.lookAt(0, 2.4, 0);
+const loader = new THREE.GLTFLoader();
+const names = ['house_a', 'house_b', 'house_c', 'rock_a', 'rock_d', 'haybale', 'bench'];
+const lines = [];
+Promise.all(names.map(n => loader.loadAsync('assets/models/world/' + n + '.glb').catch(e => { lines.push(n + ' YÜKLENEMEDİ'); return null; })))
+  .then(list => {
+    list.forEach((g, i) => {
+      if (!g) return;
+      g.scene.traverse(o => {
+        if (!o.isMesh) return;
+        const m = o.material;
+        lines.push(names[i] + ' / ' + m.name + ' color=' + m.color.getHexString() + ' vc=' + m.vertexColors +
+          ' rough=' + (m.roughness || 0).toFixed(2) + ' metal=' + (m.metalness || 0).toFixed(2));
+        m.vertexColors = true;
+        m.side = THREE.FrontSide;
+      });
+      g.scene.position.set((i % 4) * 9 - 13, 0, Math.floor(i / 4) * 10 - 5);
+      g.scene.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      scene.add(g.scene);
+    });
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ color: 0x6a7a4a, roughness: 1 }));
+    ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+    log.textContent = lines.join('\n');
+    renderer.render(scene, cam);
+  });
+</script>
+</body></html>

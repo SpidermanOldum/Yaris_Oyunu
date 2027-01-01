@@ -32,7 +32,7 @@
         started = true;
         try {
           game.start();
-          console.info('NİTRO ROTASI v4.0 • dinamik simülasyon (hava + vites + süspansiyon + yakıt + hasar): ' + (NR.Assets && NR.Assets.ready ? 'hazır' : 'prosedürel yedek') +
+          console.info('NİTRO ROTASI V31.3 • dikey fizik + zıplama rampaları (uçurum/tepe fırlatma, havada uçuş ve tutum, iniş süspansiyon/toz/sarsıntı/hasar, kamera takibi) • Kayalık Vadi pist zıplamaları + havaalanı çelik rampaları • 1920×1080 tam grafik + AYARLAR paneli • HDR işlem hattı + AgX + ıslak yol + HDRI + KTX2 + meshopt • dinamik simülasyon (hava + vites + süspansiyon + yakıt + hasar): ' + (NR.Assets && NR.Assets.ready ? 'hazır' : 'prosedürel yedek') +
             ' • dokunmatik kontroller: ' + (game._isTouch ? 'AÇIK' : 'kapalı (klavye/fare)'));
         } catch (e) { console.error(e); showError(e); }
       }

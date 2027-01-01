@@ -1,0 +1,16 @@
+NİTRO ROTASI — v26 Bölge Tasarımı
+
+Yeni yarış pistleri
+- Kordon Limanı: kıyı virajları, rıhtımlar, vinçler ve konteyner sahası.
+- Bakırşehir Sokakları: şehir blokları, vitrinler ve uzak şehir silueti.
+- Kızılçam Geçidi: yükselti değişimleri, kayalıklar ve dağ galerisi.
+
+Yeni açık dünya
+- Bakırşehir, körfez, dağ geçidi, taş ocağı, tarım alanları ve
+  havaalanı yeni bir yol ağıyla birbirine bağlandı.
+- Bölgelere göre ağaç kümeleri, yerleşimler ve yol kenarı ayrıntıları.
+- 30 yıldız, 6 hız tuzağı ve 3 sprint yeni yollara yerleştirildi.
+- Önceki haritalara ait süreler ve açık dünya ilerlemesi yeni düzenle
+  karışmaması için sıfırlanır. Araç ve oyun ayarları korunur.
+
+Çalıştırmak için ZIP'i çıkarıp OYNA.bat dosyasını aç.

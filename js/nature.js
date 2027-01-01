@@ -34,17 +34,113 @@
     models.tex = t; ready = true;
   }).catch(function (e) { console.warn('Doğa modelleri yüklenemedi:', (e && e.target && e.target.src) || e.message || e); });
 
+  // Yaprak malzemesi: arka ışık geçirgenliği (translucency) + kenar ışığı (rim)
+  function foliage(mat, rim) {
+    if (!mat || mat.userData.foliage) return;
+    mat.userData.foliage = true;
+    mat.onBeforeCompile = function (s) {
+      s.uniforms.uLeafSun = NR.leafSun || { value: new THREE.Color(1, 0.9, 0.75) };
+      s.uniforms.uLeafRim = NR.leafRim || { value: new THREE.Color(0.3, 0.4, 0.55) };
+      s.uniforms.uLeafSunDir = NR.sunDirUniform || { value: new THREE.Vector3(0, 1, 0) };
+      s.fragmentShader = 'uniform vec3 uLeafSun, uLeafRim, uLeafSunDir;\n' + s.fragmentShader.replace('#include <lights_fragment_end>', [
+        '#include <lights_fragment_end>',
+        'vec3 leafV = normalize(vViewPosition);',
+        'vec3 leafL = normalize((viewMatrix * vec4(uLeafSunDir, 0.0)).xyz);',
+        'float leafBack = pow(max(dot(leafL, leafV), 0.0), 2.5);',
+        'float leafRimF = pow(1.0 - clamp(abs(dot(normalize(normal), leafV)), 0.0, 1.0), 3.0);',
+        'totalEmissiveRadiance += diffuseColor.rgb * (uLeafSun * leafBack * 0.85 + uLeafRim * leafRimF * 0.22);'
+      ].join('\n'));
+    };
+    mat.customProgramCacheKey = function () { return 'foliage-v31'; };
+    mat.needsUpdate = true;
+  }
+
   function buildTree(preset, leafMap, seed, height) {
-    const tree = new window.NREZ();
-    tree.loadPreset(preset); tree.options.seed = seed; tree.generate();
+    const random=NR.U.rng(seed*113+51), wood=[], leaves=[];
+    const pine=preset.indexOf('Pine')===0, up=new THREE.Vector3(0,1,0);
+    function geometry(parts) {
+      const p=[],n=[],uv=[],ix=[];
+      parts.forEach(function(g) {
+        const base=p.length/3;
+        p.push(...g.attributes.position.array); n.push(...g.attributes.normal.array);
+        uv.push(...g.attributes.uv.array);
+        if(g.index) for(const i of g.index.array) ix.push(base+i);
+        else for(let i=0;i<g.attributes.position.count;i++) ix.push(base+i);
+        g.dispose();
+      });
+      const g=new THREE.BufferGeometry();
+      g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
+      g.setAttribute('normal',new THREE.Float32BufferAttribute(n,3));
+      g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2)); g.setIndex(ix);
+      g.computeBoundingSphere(); return g;
+    }
+    function limb(a,b,r0,r1,bend,steps,sides) {
+      const mid=a.clone().lerp(b,.5).add(bend);
+      const curve=new THREE.QuadraticBezierCurve3(a,mid,b);
+      const frames=curve.computeFrenetFrames(steps,false), p=[],n=[],uv=[],ix=[];
+      for(let j=0;j<=steps;j++) {
+        const t=j/steps, c=curve.getPoint(t), r=r0*(1-t)+r1*t;
+        for(let i=0;i<=sides;i++) {
+          const q=i/sides*Math.PI*2;
+          const v=frames.normals[j].clone().multiplyScalar(Math.cos(q))
+            .addScaledVector(frames.binormals[j],Math.sin(q));
+          const rr=r*(1+.055*Math.sin(q*3+t*5+seed));
+          p.push(c.x+v.x*rr,c.y+v.y*rr,c.z+v.z*rr); n.push(v.x,v.y,v.z);
+          uv.push(i/sides*2,t*a.distanceTo(b)*.65);
+          if(j<steps && i<sides) {
+            const k=j*(sides+1)+i; ix.push(k,k+1,k+sides+1,k+1,k+sides+2,k+sides+1);
+          }
+        }
+      }
+      const g=new THREE.BufferGeometry();
+      g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
+      g.setAttribute('normal',new THREE.Float32BufferAttribute(n,3));
+      g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2)); g.setIndex(ix); wood.push(g);
+      return curve;
+    }
+    const V=(x,y,z)=>new THREE.Vector3(x,y,z);
+    function spray(base,dir,scale) {
+      const g=new THREE.PlaneGeometry(scale*.86,scale,2,3);
+      const p=g.attributes.position;
+      for(let i=0;i<p.count;i++) {
+        const x=p.getX(i), y=p.getY(i);
+        p.setZ(i,Math.sin((y/scale+.5)*Math.PI)*scale*.13-Math.abs(x)*.16);
+        p.setY(i,y+scale*.5);
+      }
+      g.computeVertexNormals();
+      const q=new THREE.Quaternion().setFromUnitVectors(up,dir.clone().normalize());
+      const spin=new THREE.Quaternion().setFromAxisAngle(up,random()*Math.PI*2);
+      g.applyQuaternion(q.multiply(spin)); g.translate(base.x,base.y,base.z); leaves.push(g);
+    }
+    const trunk=limb(V(0,-.18,0),V(.22,height*.87,-.12),height*.043,height*.008,V(-.20,0,.12),10,12);
+    for(let k=0;k<6;k++) {
+      const a=k*1.047+random()*.25;
+      limb(V(0,.35,0),V(Math.cos(a)*height*.12,-.16,Math.sin(a)*height*.12),
+        height*.023,height*.006,V(0,.04,0),3,7);
+    }
+    const branches=pine?17:11;
+    for(let k=0;k<branches;k++) {
+      const t=pine ? .24+k/branches*.69 : .36+k/branches*.53;
+      const a=k*2.39996+random()*.45, base=trunk.getPoint(t);
+      const len=height*(pine?(.29*(1-t)+.05):(.19+random()*.12));
+      const end=base.clone().add(V(Math.cos(a)*len,height*(pine ? .035 : .12+random()*.08),Math.sin(a)*len));
+      const branch=limb(base,end,height*.014*(1-t*.5),height*.004,V(0,-height*.035,0),5,8);
+      for(let j=0;j<3;j++) {
+        const b=branch.getPoint(.48+j*.23), ang=a+(j-1)*.85+(random()-.5)*.3;
+        const tip=b.clone().add(V(Math.cos(ang)*len*.46,height*(pine ? .025 : .07),Math.sin(ang)*len*.46));
+        const twig=limb(b,tip,height*.005,height*.0015,V(0,.05,0),3,5);
+        for(let m=0;m<3;m++) {
+          const q=twig.getPoint(.36+m*.31), aa=ang+(m-1)*.9;
+          spray(q,V(Math.cos(aa)*.7,.35+random()*.65,Math.sin(aa)*.7),height*(pine ? .115 : .16)*(.8+random()*.35));
+        }
+      }
+    }
+    spray(trunk.getPoint(.95),V(.05,1,0),height*.14);
     const bark = new THREE.MeshStandardMaterial({ map: models.tex[0], normalMap: models.tex[1], roughness: 0.95 });
     const leaf = new THREE.MeshStandardMaterial({ map: leafMap, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.85,
-      color: preset.indexOf('Pine') === 0 ? 0x8faa7a : 0xc4d49a, emissive: 0x141c0a });
-    const geos = [tree.branchesMesh.geometry, tree.leavesMesh.geometry];
-    geos[0].computeBoundingBox(); geos[1].computeBoundingBox();
-    const k = height / Math.max(geos[0].boundingBox.max.y, geos[1].boundingBox.max.y);
-    geos.forEach(function (g) { g.scale(k, k, k); });
-    return [[geos[0], bark], [geos[1], leaf]];
+      color: pine ? 0x9fb78e : 0xd5dfa8 });
+    leaf.forceSinglePass=true; foliage(leaf);
+    return [[geometry(wood),bark],[geometry(leaves),leaf]];
   }
   // Uzak ağaçlar: modelin fotoğrafını çıkarıp çapraz iki düzleme kaplar (4 üçgen)
   function impostor(renderer, parts, height) {
@@ -70,8 +166,9 @@
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
     geo.setIndex(idx);
-    const mat = new THREE.MeshStandardMaterial({ map: rt.texture, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 1 });
+    const mat = new THREE.MeshStandardMaterial({ map: rt.texture, color: 0xc8d2c0, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 1 });
     mat.forceSinglePass = true;
+    foliage(mat, false);
     return [geo, mat];
   }
 
@@ -156,6 +253,7 @@
     });
     const leaves = leafCluster(), leafMat = new THREE.MeshStandardMaterial({ map: models.tex[2], alphaTest: 0.5, side: THREE.DoubleSide,
       color: 0xb4c48a, emissive: 0x121a08, roughness: 0.9 });
+    leafMat.forceSinglePass = true; foliage(leafMat);
     scene.traverse(function (o) {
       if (!o.isInstancedMesh || !/^prop_bush/.test(o.name)) return;
       o.geometry.computeBoundingBox();
@@ -171,10 +269,21 @@
       else if (e.type === 'flower') swap(e.m, models.flower_white);
     });
     trees.variants = [].concat(variants.oak, variants.pine);
+    const canvas=document.createElement('canvas'); canvas.width=canvas.height=128;
+    const ctx=canvas.getContext('2d'), grad=ctx.createRadialGradient(64,64,4,64,64,63);
+    grad.addColorStop(0,'rgba(0,0,0,.75)'); grad.addColorStop(.32,'rgba(0,0,0,.48)');
+    grad.addColorStop(.72,'rgba(0,0,0,.15)'); grad.addColorStop(1,'rgba(0,0,0,0)');
+    ctx.fillStyle=grad; ctx.fillRect(0,0,128,128);
+    const plane=new THREE.PlaneGeometry(1,1); plane.rotateX(-Math.PI/2);
+    const sm=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(canvas),transparent:true,
+      opacity:.55,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1});
+    trees.shadows=new THREE.InstancedMesh(plane,sm,250);
+    trees.shadows.name='tree-contact-shadows'; trees.shadows.count=0;
+    trees.shadows.frustumCulled=false; scene.add(trees.shadows);
   }
 
   const d = new THREE.Object3D(), zero = new THREE.Matrix4().makeScale(0, 0, 0);
-  function refresh(cam) {   // yakındaki ağaçlar tam modele, uzaklar fotoğrafa döner
+  function refresh(cam,game) {   // yakındaki ağaçlar tam modele, uzaklar fotoğrafa döner
     trees.variants.forEach(function (v) { v.n = 0; });
     trees.forEach(function (e) {
       const s = e.m.boundingSphere, close = cam.distanceTo(s.center) < NEAR + s.radius;
@@ -189,13 +298,29 @@
       e.m.instanceMatrix.needsUpdate = true;
     });
     trees.variants.forEach(function (v) { v.near.forEach(function (m) { m.count = v.n; m.instanceMatrix.needsUpdate = true; }); });
+    let count=0;
+    for(const e of trees) {
+      for(const t of e.list) {
+        if(count>=250 || Math.hypot(t[0]-cam.x,t[2]-cam.z)>55) continue;
+        const height=(x,z)=>game._open ? game.openWorld.heightAt(x,z) :
+          game.track && game.track.terrainHeightAt ? game.track.terrainHeightAt(x,z) : t[1];
+        const dx=(height(t[0]+.5,t[2])-height(t[0]-.5,t[2]));
+        const dz=(height(t[0],t[2]+.5)-height(t[0],t[2]-.5));
+        const normal=new THREE.Vector3(-dx,1,-dz).normalize();
+        d.position.set(t[0],t[1]+.09,t[2]);
+        d.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),normal);
+        d.scale.set(2.8*t[4],1,2.8*t[4]); d.updateMatrix();
+        trees.shadows.setMatrixAt(count++,d.matrix);
+      }
+    }
+    trees.shadows.count=count; trees.shadows.instanceMatrix.needsUpdate=true;
   }
 
   const fx = NR.screenFx;
   NR.screenFx = function (game, cfg) {
     if (ready && scene !== game.scene && game.cars && game.cars.length && (!game._open || (game.openWorld && NR.openFill))) upgrade(game);
     if (trees) {
-      if (tick++ % 15 === 0) refresh(game.camera.position);
+      if (tick++ % 15 === 0) refresh(game.camera.position,game);
     }
     fx(game, cfg);
   };

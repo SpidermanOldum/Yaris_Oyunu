@@ -7,7 +7,7 @@ const types = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg',
   '.svg': 'image/svg+xml', '.json': 'application/json', '.txt': 'text/plain; charset=utf-8',
-  '.glb': 'model/gltf-binary', '.hdr': 'application/octet-stream'
+  '.glb': 'model/gltf-binary', '.hdr': 'application/octet-stream', '.ktx2': 'application/octet-stream', '.wasm': 'application/wasm'
 };
 let port = 8123;
 

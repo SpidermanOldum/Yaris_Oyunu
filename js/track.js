@@ -107,9 +107,17 @@
       this.sLine = bi * this.segLen;
       this.py = new Float32Array(N);
       if (this.cfg.elevation) {
+        const jumps = this.cfg.jumps || [];
         for (let i = 0; i < N; i++) {
           const u = ((i - bi + N) % N) / N;
-          this.py[i] = 6 * (1 - Math.cos(4 * Math.PI * u)) + 3.5 * (1 - Math.cos(10 * Math.PI * u));
+          let y = 6 * (1 - Math.cos(4 * Math.PI * u)) + 3.5 * (1 - Math.cos(10 * Math.PI * u));
+          const s = ((i - bi + N) % N) * this.segLen;
+          for (let j = 0; j < jumps.length; j++) {
+            const jp = jumps[j], d = s - jp.at;
+            if (d >= 0 && d <= jp.rise) y += jp.h * (d / jp.rise);
+            else if (d > jp.rise && d <= jp.rise + jp.fall) y += jp.h * (1 - (d - jp.rise) / jp.fall);
+          }
+          this.py[i] = y;
         }
       }
     }
@@ -212,7 +220,7 @@
       sun.castShadow = true;
       const shadowRes = NR.shadowSize || 2048;
       sun.shadow.mapSize.set(shadowRes, shadowRes);
-      const d = 62;
+      const d = 90;
       sun.shadow.camera.left = -d;
       sun.shadow.camera.right = d;
       sun.shadow.camera.top = d;

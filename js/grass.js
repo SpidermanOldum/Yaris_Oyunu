@@ -71,6 +71,8 @@
         }
       }
       mesh.count = n;
+      mesh.name = 'grass_chunk';
+      mesh.userData.grassChunk = true;
       mesh.computeBoundingSphere();
       mesh.onBeforeRender = function () { time.value = performance.now() / 1000; };
       track.scene.add(mesh);

@@ -14,7 +14,19 @@
       this.elapsed = 0; this.rain = 0; this.snow = 0; this.cloud = 0.1;
       this.wind = 0.1; this.wetness = 0.12; this.snowCover = 0; this.grip = 1;
       this.daylight = 1; this.lightning = 0; this.nextLightning = 7; this.refresh = 0;
+      this.exposure = 1.1; this.skyVariant = 'sunset';
+      NR.RoadWeather = { wet: { value: 0.12 }, rain: { value: 0 }, time: { value: 0 } };
+      NR.speedFX = NR.speedFX || { value: 0 };
+      NR.leafSun = NR.leafSun || { value: new THREE.Color(1, 0.9, 0.75) };
+      NR.leafRim = NR.leafRim || { value: new THREE.Color(0.3, 0.4, 0.55) };
+      NR.mountainAtmos = NR.mountainAtmos || { tint: { value: new THREE.Color(1, 1, 1) }, haze: { value: 0.42 }, hazeColor: { value: new THREE.Color(0x9fb4c8) } };
+      NR.exposure = this.exposure; NR.exposureACES = 0.95; NR.nightFactor = 0; NR.skyVariant = this.skyVariant;
       this.sunDir = new THREE.Vector3(); this.colors = [new THREE.Color(), new THREE.Color(), new THREE.Color(0x8595a6)];
+      NR.sunDirUniform = { value: this.sunDir };
+      this._sunWarm=new THREE.Color(0xffa462); this._sunDay=new THREE.Color(0xfff5e8);
+      this._moon=new THREE.Color(0x4a669c); this._skyDay=new THREE.Color(0xb2cff0);
+      this._skyNight=new THREE.Color(0x132038); this._skyDawn=new THREE.Color(0x3a2d44);
+      this._gndDay=new THREE.Color(0x282d38); this._gndNight=new THREE.Color(0x04060b);
       this._right = new THREE.Vector3(); this._up = new THREE.Vector3(); this._focus = new THREE.Vector3();
       this._statusTime = 0; this._statusEl = document.getElementById('environment-status');
       this.materials = []; this.lights = [];
@@ -59,23 +71,31 @@
           void main(){
             vec3 d=normalize(vDir);float h=max(0.0,d.y);
             float sunset=1.0-smoothstep(0.0,0.48,uSun.y);
-            vec3 top=mix(vec3(0.12,0.38,0.76),vec3(0.12,0.08,0.28),sunset);
-            vec3 horizon=mix(vec3(0.70,0.84,0.94),vec3(1.0,0.52,0.23),sunset);
-            vec3 day=mix(horizon,top,pow(h,0.55));
-            vec3 night=mix(vec3(0.08,0.11,0.18),vec3(0.012,0.02,0.055),h);
+            float sunAz=max(dot(normalize(vec3(d.x,0.001,d.z)),normalize(vec3(uSun.x,0.001,uSun.z))),0.0);
+            vec3 top=mix(vec3(0.10,0.32,0.68),vec3(0.08,0.06,0.24),sunset);
+            vec3 mid=mix(vec3(0.34,0.58,0.86),vec3(0.55,0.30,0.42),sunset);
+            vec3 horizon=mix(vec3(0.72,0.84,0.93),vec3(1.0,0.54,0.26),sunset*0.9);
+            horizon+=vec3(0.30,0.15,0.04)*sunAz*sunset;
+            vec3 day=mix(horizon,mid,smoothstep(0.0,0.28,h));
+            day=mix(day,top,smoothstep(0.22,0.62,h));
+            vec3 nightTop=vec3(0.002,0.004,0.012), nightHor=mix(vec3(0.006,0.010,0.024),vec3(0.012,0.018,0.038),sunAz*0.5);
+            vec3 night=mix(nightHor,nightTop,smoothstep(0.0,0.55,h));
             vec3 col=mix(night,day,uDay);
             vec2 p=d.xz/(h+0.18)*2.0+vec2(uTime*0.012,0.0);
             float n=noise(p)*0.58+noise(p*2.03)*0.28+noise(p*4.07)*0.14;
             float cloud=smoothstep(0.70-uCloud*0.5,0.84-uCloud*0.35,n)*smoothstep(0.0,0.15,h);
-            col=mix(col,mix(vec3(0.10,0.13,0.19),vec3(0.77-uCloud*0.30),uDay),cloud);
-            col=mix(col,mix(vec3(0.035,0.05,0.075),vec3(0.35,0.40,0.46),uDay),uCloud*0.55);
+            vec3 clCol=mix(vec3(0.022,0.03,0.05),mix(vec3(0.77-uCloud*0.30),vec3(0.88,0.86,0.84),sunset*0.4),uDay);
+            clCol+=vec3(0.45,0.22,0.07)*sunAz*sunset*uDay*0.6;
+            col=mix(col,clCol,cloud);
+            col=mix(col,mix(vec3(0.012,0.018,0.034),vec3(0.35,0.40,0.46),uDay),uCloud*0.55*step(0.0,h));
             float sun=dot(d,uSun);
-            col+=vec3(1.0,0.68,0.32)*pow(max(sun,0.0),80.0)*uDay*(1.0-uCloud);
+            col+=vec3(1.0,0.66,0.30)*pow(max(sun,0.0),32.0)*0.45*uDay*(1.0-uCloud);
+            col+=vec3(1.0,0.68,0.32)*pow(max(sun,0.0),160.0)*uDay*(1.0-uCloud);
             col+=vec3(1.0,0.92,0.74)*smoothstep(0.9996,0.99985,sun)*uDay*(1.0-cloud);
             float moon=smoothstep(0.99955,0.99985,dot(d,-uSun));
             col+=vec3(0.65,0.76,1.0)*moon*(1.0-uDay)*(1.0-cloud);
             float star=step(0.9982,hash(floor(d.xz/(h+0.15)*650.0)));
-            col+=star*smoothstep(0.05,0.35,h)*(1.0-uDay)*(1.0-uCloud)*0.7;
+            col+=star*smoothstep(0.05,0.35,h)*(1.0-uDay)*(1.0-uCloud)*(0.6+0.4*sin(uTime*2.0+h*40.0));
             gl_FragColor=vec4(col+uFlash*vec3(0.55,0.62,0.75),1.0);
             #include <colorspace_fragment>
           }`
@@ -157,12 +177,31 @@
       this.grip = U.clamp(1-this.wetness*0.30-this.snowCover*0.38,0.35,1);
       const angle = (this.hour-6)/24*Math.PI*2;
       this.sunDir.set(-Math.cos(angle)*0.55,Math.sin(angle),-Math.cos(angle)*0.84).normalize();
-      this.daylight = THREE.MathUtils.smoothstep(this.sunDir.y,-0.12,0.22);
+      // Şafak ve alacakaranlıkta nesneler gerçekten karanlık kalsın: geçiş daha geç ve yumuşak
+      this.daylight = THREE.MathUtils.smoothstep(this.sunDir.y,-0.04,0.28);
+      const dawnBand = Math.exp(-Math.pow((this.sunDir.y - 0.04) / 0.14, 2));
       world.sunDir.copy(this.sunDir);
       if (this.sunDir.y <= 0) world.sunDir.negate();
-      world.sun.intensity = (this.sunDir.y > 0 ? 2.9*this.daylight : 0.24) * (1-this.cloud*0.78);
-      world.sun.color.setHex(this.sunDir.y > 0 ? (this.sunDir.y < 0.32 ? 0xffc28a : 0xfff4e7) : 0x8faaff);
-      world.sun.shadow.radius = 2.5 + this.cloud*2;
+      const sunHigh=THREE.MathUtils.smoothstep(this.sunDir.y,0.06,0.50);
+      // Güçlü güneş ışığı vs koyu ay ışığı → net, derin ve kuru hissettirmeyen gölgeler
+      world.sun.intensity = (3.45*this.daylight + 0.11*(1-this.daylight)) * (1-this.cloud*(0.72-0.16*(1-this.daylight)));
+      world.sun.color.copy(this._sunWarm).lerp(this._sunDay,sunHigh).lerp(this._moon,1-this.daylight);
+      world.sun.shadow.radius = 1.6 + this.cloud*1.8;
+      // Gökyüzü çeşidi: HDRI ortam (IBL) ve yansımalar için saat/hava seçimi
+      const stormy = mode === 'rain' || mode === 'storm' || mode === 'snow';
+      let variant;
+      if (this.daylight < 0.34) variant = 'night';
+      else if (this.cloud > 0.48 || stormy) variant = 'overcast';
+      else if (this.sunDir.y < 0.40) variant = 'sunset';
+      else variant = 'day';
+      this.skyVariant = variant; NR.skyVariant = variant;
+      // Pozlama: gece ARTMAZ, aksine karanlık atmosferi koruyup farların/lambaların parlamasını sağlar
+      const night = 1 - this.daylight;
+      const expTarget = U.lerp(1.06, 0.86, night) * (1 - dawnBand * 0.08) * (1 + this.cloud * 0.08 * this.daylight);
+      this.exposure = dt > 0 ? U.damp(this.exposure, expTarget, 1.4, dt) : expTarget;
+      NR.exposure = this.exposure;
+      NR.exposureACES = this.exposure * 0.88;
+      NR.nightFactor = night;
       const ground = game.player ? game._groundOf(game.player) : 0;
       const focus = game.player || { x: 0, z: 0 };
       // Gölge kamerasını doku pikseline kilitle: kenarlar sürerken titremez
@@ -174,8 +213,11 @@
       world.sun.position.set(snapped.x+world.sunDir.x*190,snapped.y+world.sunDir.y*190,snapped.z+world.sunDir.z*190);
       world.sun.target.position.set(snapped.x,snapped.y,snapped.z); world.sun.target.updateMatrixWorld();
       for (const l of this.lights) {
-        l.intensity = l.isHemisphereLight ? 0.20+this.daylight*(1.0-this.cloud*0.38) : 0.035+this.daylight*0.13;
-        if (l.isHemisphereLight) { l.color.setHex(this.daylight > 0.4 ? 0xb7d3ee : 0x516d9e); l.groundColor.setHex(0x252b36); }
+        l.intensity = l.isHemisphereLight ? 0.055+this.daylight*(0.58-this.cloud*0.26) : 0.015+this.daylight*0.045;
+        if (l.isHemisphereLight) {
+          l.color.copy(this._skyNight).lerp(this._skyDawn, dawnBand * 0.65).lerp(this._skyDay,this.daylight);
+          l.groundColor.copy(this._gndNight).lerp(this._gndDay,this.daylight);
+        }
       }
       this.lightning = Math.max(0,this.lightning-dt*4);
       if (mode === 'storm') {
@@ -190,20 +232,65 @@
       u.uDay.value=this.daylight;u.uCloud.value=this.cloud;u.uTime.value=this.elapsed;u.uFlash.value=this.lightning;
       const fog = this.scene.fog;
       if (fog) {
-        this.colors[0].setHex(this.sunDir.y > 0.1 ? 0xacc8de : 0xdca179);
-        this.colors[1].setHex(0x151f34);
+        this.colors[0].copy(this._sunWarm).lerp(this._skyDay,THREE.MathUtils.smoothstep(this.sunDir.y,0.02,0.32));
+        this.colors[1].setHex(0x050812);
         fog.color.copy(this.colors[1]).lerp(this.colors[0],this.daylight).lerp(this.colors[2],this.cloud*this.daylight*0.7);
         const view = NR.viewProfiles[game._profile] || NR.viewProfiles.pc;
-        fog.near = U.lerp(view.fogStart,25,this.cloud);
-        fog.far = U.lerp(view.distance,Math.min(280,view.distance),this.cloud);
+        const vscale = (game._profile !== 'mobile' && game._viewScale) ? game._viewScale : 1;
+        const fogDist = view.distance * vscale * U.lerp(0.68, 1.0, this.daylight), fogStart = view.fogStart * vscale * U.lerp(0.45, 1.0, this.daylight);
+        fog.near = U.lerp(fogStart,22,this.cloud);
+        fog.far = U.lerp(fogDist,Math.min(280,fogDist),this.cloud);
       }
       this.refresh -= dt;
       if (this.refresh <= 0) {
         this.refresh = 0.25;
-        const env = (0.05+this.daylight*0.95)*(1-this.cloud*0.55);
+        const env = (0.06+this.daylight*0.66)*(1-this.cloud*0.34);
         for (const item of this.materials) item.m.envMapIntensity = item.env*env;
       }
       this.wetUniform.value = this.wetness;
+      if (NR.RoadWeather) {
+        NR.RoadWeather.wet.value = this.wetness;
+        NR.RoadWeather.rain.value = this.rain;
+        NR.RoadWeather.time.value = this.elapsed;
+      }
+      // Dağlar: saat/hava ile uyumlu ışık tonu ve atmosferik pus (gündüz nötr, gün batımı sıcak, gece mavi-koyu)
+      const sunYNow = this.sunDir.y, sunsetK = (1 - THREE.MathUtils.smoothstep(sunYNow, 0.0, 0.40)) * this.daylight;
+      const MA = NR.mountainAtmos;
+      if (MA) {
+        const tint = MA.tint.value;
+        tint.setRGB(1.02, 1.03, 1.08);
+        tint.lerp(this._mtnNight || (this._mtnNight = new THREE.Color(0.20, 0.26, 0.46)), 1 - this.daylight);
+        tint.lerp(this._mtnSunset || (this._mtnSunset = new THREE.Color(1.28, 0.86, 0.66)), sunsetK * 0.9);
+        tint.multiplyScalar(1 - this.cloud * 0.38);
+        MA.haze.value = 0.40 + this.cloud * 0.18;
+        if (fog) MA.hazeColor.value.copy(fog.color);
+      }
+      // Yapraklar için güneş ışığı ve gökyüzü çevre tonu
+      if (NR.leafSun) {
+        NR.leafSun.value.copy(world.sun.color).multiplyScalar(Math.min(2.4, Math.max(0.2, world.sun.intensity)) * (0.28 + 0.34 * (1 - this.cloud)));
+        const rimC = this._leafRimTmp || (this._leafRimTmp = new THREE.Color());
+        rimC.copy(this._skyNight).lerp(this._skyDay, this.daylight).multiplyScalar(0.22 + this.daylight * 0.36);
+        NR.leafRim.value.copy(rimC);
+      }
+      // Bulut spriteları: gündüz beyaz, gün batımı sıcak, gece koyu mavi ve daha saydam
+      const ct = this._cloudTint || (this._cloudTint = new THREE.Color());
+      ct.setRGB(0.88, 0.90, 0.95).lerp(this._cloudNight || (this._cloudNight = new THREE.Color(0.05, 0.07, 0.12)), 1 - this.daylight);
+      ct.lerp(this._cloudSunset || (this._cloudSunset = new THREE.Color(1.05, 0.78, 0.62)), sunsetK * 0.8);
+      ct.multiplyScalar(1 - this.cloud * 0.25);
+      const cloudAlpha = 0.22 + 0.78 * this.daylight;
+      const applyClouds = arr => {
+        if (!arr) return;
+        for (const c of arr) {
+          const m = (c.sprite && c.sprite.material) || (c.sp && c.sp.material);
+          if (!m) continue;
+          if (m.userData.baseOpacity === undefined) m.userData.baseOpacity = m.opacity;
+          m.color.copy(ct);
+          m.opacity = m.userData.baseOpacity * cloudAlpha;
+        }
+      };
+      applyClouds(world.clouds); applyClouds(world._clouds);
+      // 2D hız çizgileri tamamen kaldırıldı
+      if (NR.speedFX) NR.speedFX.value = 0;
       NR.vegetationWind.value = this.wind;
       NR.vegetationTime.value = this.elapsed;
       if (game.player) NR.vegetationPlayer.value.set(game.player.x, game.player.z);
@@ -220,11 +307,43 @@
       this.snowMesh.material.uniforms.uTime.value=this.elapsed;this.snowMesh.material.uniforms.uAlpha.value=this.snow*0.8;
       this.snowMesh.material.uniforms.uDpr.value=game.renderer.getPixelRatio();
       NR.daylight = this.daylight;
+      const nightOn = 1 - THREE.MathUtils.smoothstep(this.daylight, 0.04, 0.72);
+      if (world.buildingEmissiveMats) {
+        for (const bm of world.buildingEmissiveMats) {
+          bm.emissiveIntensity = nightOn * (bm.userData.nightBoost || 1.6);
+        }
+      }
       for (const car of game.cars) {
         const visual = car.visual;
-        if (visual.headLight) visual.headLight.intensity = (1-this.daylight)*150*(1-car.damage*0.7);
-        if (visual.headGlow) visual.headGlow.visible = this.daylight < 0.85;
-        if (visual.lightPool) visual.lightPool.visible = this.daylight < 0.85;
+        const dmgOk = 1 - (car.damage || 0) * 0.65;
+        if (visual.headLight) visual.headLight.intensity = nightOn * 290 * dmgOk;
+        if (visual.headLightR) visual.headLightR.intensity = nightOn * 290 * dmgOk;
+        if (visual.headGlow) {
+          visual.headGlow.visible = nightOn > 0.04;
+          if (visual.headGlow.material) visual.headGlow.material.opacity = nightOn * 0.95;
+        }
+        if (visual.lightPool) {
+          visual.lightPool.visible = nightOn > 0.03;
+          if (visual.lightPool.material) visual.lightPool.material.opacity = nightOn * 0.92;
+        }
+        if (visual.headBeams) {
+          const beamOp = nightOn * (0.14 + this.rain * 0.14 + this.cloud * 0.05) * dmgOk;
+          for (const hb of visual.headBeams) {
+            hb.visible = nightOn > 0.08;
+            if (hb.material) hb.material.opacity = beamOp;
+          }
+        }
+      }
+      if (game.openWorld && game.openWorld.traffic) {
+        for (const tr of game.openWorld.traffic) {
+          const v = tr.visual;
+          if (!v) continue;
+          if (v.headGlow) v.headGlow.visible = nightOn > 0.05;
+          if (v.lightPool) {
+            v.lightPool.visible = nightOn > 0.05;
+            if (v.lightPool.material) v.lightPool.material.opacity = nightOn * 0.55;
+          }
+        }
       }
       NR.godRayDirection.copy(this.sunDir); NR.godRayPower = this.daylight*(1-this.cloud)*0.7;
       this._statusTime -= dt;

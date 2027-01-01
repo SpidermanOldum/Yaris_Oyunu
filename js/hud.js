@@ -44,7 +44,13 @@
         loading: $('loading'), loadingStatus: $('loading-status'),
         mapLabel: document.querySelector('.map-label'),
         ohStars: $('oh-stars'), ohStarsTotal: $('oh-stars-total'),
-        ohEvK: $('oh-ev-k'), ohEvV: $('oh-ev-v')
+        ohEvK: $('oh-ev-k'), ohEvV: $('oh-ev-v'),
+        taGhost: $('ta-ghost'), taDelta: $('ta-delta'), taSub: $('ta-sub'),
+        driftHud: $('drift-hud'), driftScore: $('drift-score'), driftMult: $('drift-mult'),
+        driftBar: $('drift-bar-fill'), driftBank: $('drift-bank'),
+        resBadges: $('res-badges'), resLaps: $('res-laps'), resKicker: $('res-kicker'),
+        resKTime: $('res-k-time'), resKBest: $('res-k-best'), resKFastest: $('res-k-fastest'),
+        resultsPanel: $('screen-results')
       };
       this.speedoCtx = this.el.speedo.getContext('2d');
       this.mapCtx = this.el.minimap.getContext('2d');
@@ -52,7 +58,11 @@
       this.speedoBg = document.createElement('canvas');
       this.speedoFg = document.createElement('canvas');
       this._speedoBuiltKey = '';
-      this._lastSpeedo = { kmh: NaN, gear: -1, boosting: null };
+      this._lastSpeedo = { kmh: NaN, gear: -1, boosting: null, rpm: -1 };
+      this.minimapMode = 'full'; // 'full' | 'zoom'
+      this.el.minimap.style.cursor = 'pointer';
+      this.el.minimap.title = 'Harita görünümünü değiştir (B)';
+      this.el.minimap.addEventListener('click', () => this.toggleMinimapMode());
       this._telemetry = { pct: -1, boost: null, full: null };
       this.cache = {};
       this.lbRows = new Map();
@@ -63,6 +73,10 @@
       this.cdTimer = 0;
       this.camTimer = 0;
       this.mapStatic = null;
+      this._taKey = '';
+      this._driftKey = '';
+      this._driftOn = false;
+      this._bankTimer = 0;
     }
 
     /* ---------- Boyutlandırma ---------- */
@@ -202,6 +216,28 @@
           c.lineWidth = 1.4; c.strokeStyle = 'rgba(4, 20, 24, 0.9)'; c.stroke();
         }
       }
+      if (M.station) {
+        const sx = M.station.x * scale + ox, sy = M.station.z * scale + oz;
+        c.fillStyle = '#3ee89c';
+        c.fillRect(sx - 3.5, sy - 3.5, 7, 7);
+        c.strokeStyle = '#071410'; c.lineWidth = 1.2; c.strokeRect(sx - 3.5, sy - 3.5, 7, 7);
+      }
+      if (M.regions) {
+        c.font = '600 8.5px "Instrument Sans", "Segoe UI", sans-serif';
+        c.textAlign = 'center'; c.textBaseline = 'middle';
+        for (const rg of M.regions) {
+          const rx = rg.x * scale + ox, ry = rg.z * scale + oz;
+          c.fillStyle = 'rgba(6, 10, 16, 0.72)';
+          c.fillText(rg.name, rx + 0.8, ry + 0.8);
+          c.fillStyle = 'rgba(232, 238, 246, 0.78)';
+          c.fillText(rg.name, rx, ry);
+        }
+      }
+    }
+
+    toggleMinimapMode() {
+      this.minimapMode = this.minimapMode === 'full' ? 'zoom' : 'full';
+      this.showCamPill(this.minimapMode === 'zoom' ? 'Mini harita: Yakın takip' : 'Mini harita: Tam harita');
     }
 
     drawMinimap(cars, player) {
@@ -209,6 +245,16 @@
       const c = this.mapCtx, w = this.mapW, h = this.mapH, dpr = this.mapDpr;
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
       c.clearRect(0, 0, w, h);
+      const zoomed = this.minimapMode === 'zoom' && player;
+      if (zoomed) {
+        const z = 2.6, T = this.mapT;
+        const px = player.x * T.scale + T.ox, pz = player.z * T.scale + T.oz;
+        c.save();
+        c.translate(w / 2, h / 2);
+        c.rotate(player.yaw || 0);
+        c.scale(z, z);
+        c.translate(-px, -pz);
+      }
       c.drawImage(this.mapBg, 0, 0, w, h);
       const T = this.mapT;
       const M = this.mapStatic && this.mapStatic.open;
@@ -236,8 +282,11 @@
       for (const car of cars) {
         if (car === player) continue;
         const x = car.x * T.scale + T.ox, y = car.z * T.scale + T.oz;
-        c.beginPath(); c.arc(x, y, dotR, 0, Math.PI * 2);
-        c.fillStyle = U.hexToCss(car.colorHex);
+        c.beginPath(); c.arc(x, y, car.isPolice ? 4.4 : dotR, 0, Math.PI * 2);
+        if (car.isPolice) {
+          const red = Math.sin(performance.now() * 0.014) > 0;
+          c.fillStyle = red ? '#ff2a34' : '#2a8cff';
+        } else c.fillStyle = U.hexToCss(car.colorHex);
         c.fill();
         c.lineWidth = 1.5; c.strokeStyle = 'rgba(4,8,16,0.85)'; c.stroke();
       }
@@ -247,6 +296,7 @@
       c.beginPath(); c.arc(px, pz, plR, 0, Math.PI * 2);
       c.fillStyle = U.hexToCss(player.colorHex); c.fill();
       c.lineWidth = 2.2; c.strokeStyle = '#ffffff'; c.stroke();
+      if (zoomed) c.restore();
     }
 
     /* ---------- Hız göstergesi ---------- */
@@ -266,21 +316,22 @@
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
       c.clearRect(0, 0, w, h);
 
-      // Panel zemini
-      c.beginPath(); c.arc(cx, cy, R * 1.24, 0, Math.PI * 2);
-      const bgGrad = c.createRadialGradient(cx, cy - R * 0.4, R * 0.15, cx, cy, R * 1.3);
-      bgGrad.addColorStop(0, 'rgba(22, 32, 58, 0.72)');
-      bgGrad.addColorStop(1, 'rgba(6, 9, 18, 0.6)');
-      c.fillStyle = bgGrad; c.fill();
-      c.lineWidth = 1.4; c.strokeStyle = 'rgba(255,255,255,0.14)'; c.stroke();
+      // Panel zemini — GT3 mat karbon kadran (parlamasız, keskin teknik çizgiler)
+      c.beginPath(); c.arc(cx, cy, R * 1.22, 0, Math.PI * 2);
+      c.fillStyle = 'rgba(11, 16, 23, 0.88)';
+      c.fill();
+      c.lineWidth = 1.4; c.strokeStyle = 'rgba(232, 238, 246, 0.16)'; c.stroke();
+      // İnce iç halka
+      c.beginPath(); c.arc(cx, cy, R * 0.72, a0, a1);
+      c.lineWidth = 1; c.strokeStyle = 'rgba(232, 238, 246, 0.10)'; c.stroke();
 
       // Ana yay
-      c.lineCap = 'round';
-      c.lineWidth = R * 0.075; c.strokeStyle = 'rgba(255,255,255,0.10)';
+      c.lineCap = 'butt';
+      c.lineWidth = R * 0.088; c.strokeStyle = 'rgba(255,255,255,0.09)';
       c.beginPath(); c.arc(cx, cy, R, a0, a1); c.stroke();
-      // Kırmızı bölge
+      // Kırmızı bölge (248–320 km/sa)
       c.beginPath(); c.arc(cx, cy, R, a0 + sweep * (248 / maxK), a1);
-      c.strokeStyle = 'rgba(255, 70, 80, 0.55)'; c.lineWidth = R * 0.075; c.stroke();
+      c.strokeStyle = 'rgba(240, 100, 40, 0.62)'; c.lineWidth = R * 0.088; c.stroke();
 
       const fg = this.speedoFg;
       fg.width = Math.round(w * dpr); fg.height = Math.round(h * dpr);
@@ -288,96 +339,106 @@
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
       c.clearRect(0, 0, w, h);
 
-      // Çentikler ve sayılar
+      // Kalın-ince teknik çentikler ve Anybody condensed sayılar
       c.textAlign = 'center'; c.textBaseline = 'middle';
-      for (let v = 0; v <= maxK; v += 20) {
+      for (let v = 0; v <= maxK; v += 10) {
         const a = a0 + sweep * (v / maxK);
-        const major = v % 80 === 0;
-        const r1 = R * 0.92, r2 = major ? R * 0.795 : R * 0.855;
-        c.strokeStyle = major ? 'rgba(255,255,255,0.88)' : 'rgba(255,255,255,0.34)';
-        c.lineWidth = major ? 2.3 : 1.4;
+        const major = v % 80 === 0, mid = v % 40 === 0;
+        const r1 = R * 1.04, r2 = major ? R * 0.78 : mid ? R * 0.85 : R * 0.91;
+        c.strokeStyle = v >= 250 && major ? '#f06428' : major ? '#f3f6f9' : 'rgba(232,238,246,0.32)';
+        c.lineWidth = major ? 2.4 : mid ? 1.5 : 0.9;
         c.beginPath();
         c.moveTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2);
         c.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
         c.stroke();
         if (major) {
-          c.fillStyle = 'rgba(255,255,255,0.62)';
-          c.font = '600 ' + Math.round(R * 0.12) + 'px Bahnschrift, "Segoe UI", Arial, sans-serif';
-          c.fillText(String(v), cx + Math.cos(a) * (R * 0.655), cy + Math.sin(a) * (R * 0.655));
+          c.fillStyle = v >= 240 ? '#f4a454' : 'rgba(200,212,226,0.78)';
+          c.font = '700 ' + Math.round(R * 0.12) + 'px "Anybody", "Bahnschrift", sans-serif';
+          const lr = (v === 0 || v === maxK) ? R * 0.67 : R * 0.61;
+          c.fillText(String(v), cx + Math.cos(a) * lr, cy + Math.sin(a) * lr);
         }
       }
     }
 
-    drawSpeedo(kmh, gear, boosting) {
+    drawSpeedo(kmh, gear, boosting, rpmVal) {
       const c = this.speedoCtx;
       const w = this.speedoW, h = this.speedoH, dpr = this.speedoDpr;
       if (!w || !h) return;
       if (!this._speedoBuiltKey) this._buildSpeedoCache();
+      const rpm = U.clamp(((rpmVal || 900) - 900) / 6700, 0, 1);
+      const rpmBucket = Math.round(rpm * 20);
       const last = this._lastSpeedo;
-      if (last.kmh === kmh && last.gear === gear && last.boosting === boosting) return;
-      last.kmh = kmh; last.gear = gear; last.boosting = boosting;
+      if (last.kmh === kmh && last.gear === gear && last.boosting === boosting && last.rpm === rpmBucket) return;
+      last.kmh = kmh; last.gear = gear; last.boosting = boosting; last.rpm = rpmBucket;
       const cx = w / 2, cy = h / 2 - 2, R = Math.min(w, h) * 0.385;
-      const accent = boosting ? '#7ee4ff' : '#ff7a2a';
+      const accent = boosting ? '#5cc8ee' : (kmh >= 240 ? '#f4a454' : '#f06428');
       const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25, sweep = a1 - a0, maxK = 320;
       const speed = U.clamp(kmh, 0, maxK);
 
-      // Arka plan + ana yay + kırmızı bölge
+      // Arka plan + ana yay
       c.setTransform(1, 0, 0, 1, 0, 0);
       c.clearRect(0, 0, Math.round(w * dpr), Math.round(h * dpr));
       c.drawImage(this.speedoBg, 0, 0);
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      // Hız yayı
+      // Keskin düz hız yayı
       if (speed > 0.6) {
-        c.save();
-        c.shadowColor = boosting ? 'rgba(90, 210, 255, 0.9)' : 'rgba(255, 110, 30, 0.85)';
-        c.shadowBlur = 16;
-        const g = c.createLinearGradient(cx - R, cy, cx + R, cy);
-        if (boosting) { g.addColorStop(0, '#42c8ff'); g.addColorStop(1, '#d2f7ff'); }
-        else { g.addColorStop(0, '#ffc04d'); g.addColorStop(1, '#ff4a2c'); }
-        c.strokeStyle = g; c.lineWidth = R * 0.06; c.lineCap = 'round';
+        c.strokeStyle = accent;
+        c.lineWidth = R * 0.088;
+        c.lineCap = 'butt';
         c.beginPath(); c.arc(cx, cy, R, a0, a0 + sweep * (speed / maxK)); c.stroke();
-        c.restore();
       }
 
-      // Çentikler ve sayılar (önceden çizilmiş katman)
+      // Çentikler ve sayılar
       c.save();
       c.setTransform(1, 0, 0, 1, 0, 0);
       c.drawImage(this.speedoFg, 0, 0);
       c.restore();
 
-      // Hız ibresi (çevrede parlıyor)
+      // Keskin yarış ibresi
       const an = a0 + sweep * (speed / maxK);
       c.save();
       c.translate(cx, cy); c.rotate(an);
-      c.shadowColor = boosting ? 'rgba(120, 225, 255, 0.95)' : 'rgba(255, 110, 30, 0.95)';
-      c.shadowBlur = 12;
-      c.strokeStyle = accent; c.lineWidth = Math.max(3, R * 0.042); c.lineCap = 'round';
-      c.beginPath(); c.moveTo(R * 0.74, 0); c.lineTo(R * 1.035, 0); c.stroke();
-      c.fillStyle = accent;
-      c.beginPath(); c.arc(R * 0.74, 0, R * 0.045, 0, Math.PI * 2); c.fill();
-      c.restore();
-
-      // Dijital hız
-      c.save();
       c.fillStyle = '#ffffff';
-      c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.font = 'italic 800 ' + Math.round(R * 0.47) + 'px Bahnschrift, "Segoe UI", Arial, sans-serif';
-      c.shadowColor = 'rgba(0,0,0,0.65)'; c.shadowBlur = 8;
-      c.fillText(String(Math.round(kmh)), cx, cy + R * 0.36);
+      c.beginPath();
+      c.moveTo(R * 0.70, -2.0); c.lineTo(R * 1.07, 0); c.lineTo(R * 0.70, 2.0);
+      c.closePath(); c.fill();
       c.restore();
-      c.fillStyle = 'rgba(255,255,255,0.55)';
-      c.font = '600 ' + Math.round(R * 0.115) + 'px Bahnschrift, "Segoe UI", Arial, sans-serif';
-      c.fillText('km/sa', cx, cy + R * 0.66);
 
-      // Vites kutusu
-      const gw = R * 0.66, gh = R * 0.23, gx = cx - gw / 2, gy = cy + R * 0.9;
-      roundRect(c, gx, gy, gw, gh, gh / 2);
-      c.fillStyle = 'rgba(255,255,255,0.09)'; c.fill();
-      c.lineWidth = 1.2; c.strokeStyle = boosting ? 'rgba(126,228,255,0.75)' : 'rgba(255,122,42,0.7)'; c.stroke();
-      c.fillStyle = boosting ? '#9be9ff' : '#ffb347';
-      c.font = '700 ' + Math.round(R * 0.112) + 'px Bahnschrift, "Segoe UI", Arial, sans-serif';
-      c.fillText('VİTES ' + gear, cx, gy + gh / 2 + 1);
+      // Dev condensed km/sa (0 ve 320 etiketleriyle çakışmayacak şekilde merkezde dengeli)
+      c.fillStyle = '#f3f6f9';
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.font = '700 ' + Math.round(R * 0.49) + 'px "Anybody", "Bahnschrift", sans-serif';
+      c.fillText(String(Math.round(kmh)), cx, cy + R * 0.08);
+      c.fillStyle = '#98a6b5';
+      c.font = '600 ' + Math.round(R * 0.11) + 'px "Instrument Sans", "Segoe UI", sans-serif';
+      c.fillText('KM/SA', cx, cy + R * 0.41);
+
+      // 6-LED RPM / Redline Vites Uyarı Işıkları (GT3 kokpit)
+      const ledCount = 6, ledW = R * 0.105, ledH = R * 0.062, ledGap = R * 0.024;
+      const totalLedW = ledCount * ledW + (ledCount - 1) * ledGap;
+      const ledX0 = cx - totalLedW / 2, ledY = cy - R * 0.34;
+      const litLeds = Math.round(rpm * ledCount);
+      const redline = rpm > 0.88 && Math.floor(performance.now() / 85) % 2 === 0;
+      for (let i = 0; i < ledCount; i++) {
+        const on = i < litLeds || redline;
+        if (!on) c.fillStyle = 'rgba(255,255,255,0.12)';
+        else if (i < 2) c.fillStyle = '#58d393';
+        else if (i < 4) c.fillStyle = '#f4a454';
+        else c.fillStyle = '#f03e38';
+        c.fillRect(ledX0 + i * (ledW + ledGap), ledY, ledW, ledH);
+      }
+
+      // Ters eğimli vites kutusu (chamfered motorsport badge)
+      const gw = R * 0.56, gh = R * 0.24, gx = cx - gw / 2, gy = cy + R * 0.80;
+      c.fillStyle = accent;
+      c.beginPath();
+      c.moveTo(gx + 5, gy); c.lineTo(gx + gw, gy);
+      c.lineTo(gx + gw - 5, gy + gh); c.lineTo(gx, gy + gh);
+      c.closePath(); c.fill();
+      c.fillStyle = '#0b0e12';
+      c.font = '700 ' + Math.round(R * 0.13) + 'px "Anybody", "Bahnschrift", sans-serif';
+      c.fillText('V' + gear, cx, gy + gh / 2 + 0.5);
     }
 
     /* ---------- Sıralama tablosu ---------- */
@@ -448,10 +509,21 @@
     }
 
     updateTelemetry(d) {
-      this.drawSpeedo(d.speedKmh, d.gear, d.boosting);
+      this.drawSpeedo(d.speedKmh, d.gear, d.boosting, d.rpm);
       const vehicle = document.getElementById('vehicle-status');
-      const text = Math.round(d.rpm || 900) + ' DEV · YAKIT ' + (d.fuel || 0).toFixed(1) + ' L · HASAR ' + Math.round((d.damage || 0) * 100) + '%';
+      const wear = d.tireWear || 0;
+      let text = Math.round(d.rpm || 900) + ' DEV · YAKIT ' + (d.fuel || 0).toFixed(1) + ' L · HASAR ' + Math.round((d.damage || 0) * 100) + '%';
+      if (wear >= 0.01) text += ' · LASTİK ' + Math.round(wear * 100) + '%';
       if (vehicle && vehicle.textContent !== text) vehicle.textContent = text;
+      if (vehicle) {
+        const cls = (d.damage >= 0.7 || wear >= 0.7 || (d.fuel != null && d.fuel < 4)) ? 'crit'
+          : (d.damage >= 0.35 || wear >= 0.35 || (d.fuel != null && d.fuel < 12)) ? 'warn' : '';
+        if (this._vehCls !== cls) {
+          this._vehCls = cls;
+          vehicle.classList.toggle('warn', cls === 'warn');
+          vehicle.classList.toggle('crit', cls === 'crit');
+        }
+      }
       const st = this._telemetry;
       const pct = Math.round(U.clamp(d.nitro, 0, 1) * 100);
       if (pct !== st.pct) { st.pct = pct; this.el.nitroFill.style.width = pct + '%'; }
@@ -506,6 +578,89 @@
     }
 
     setNitro(show) { this.el.nitro.classList.toggle('show', !!show); }
+
+    setTimeAttack(on) {
+      document.body.classList.toggle('time-attack', !!on);
+      this._taKey = '';
+    }
+
+    // Zamana karşı paneli: hayalet turu + canlı fark (negatif = öndesin)
+    updateTimeAttack(d) {
+      if (!this.el.taDelta) return;
+      const has = !!d.hasGhost;
+      let ghostText, deltaText = '--', side = '', sub;
+      if (!has) {
+        ghostText = 'YOK';
+        sub = 'İlk turunda hayalet kaydedilir';
+      } else {
+        ghostText = U.formatTime(d.ghostLap) + (d.ghostOn ? '' : ' • KAPALI');
+        if (!d.ghostOn) sub = 'Hayaleti açmak için G';
+        else if (d.delta == null) { sub = 'Rekor turuna karşı yarışıyorsun'; }
+        else {
+          deltaText = U.formatDelta(d.delta);
+          side = d.delta < -0.005 ? 'ahead' : (d.delta > 0.005 ? 'behind' : '');
+          sub = side === 'ahead' ? 'Rekorun önündesin!' : side === 'behind' ? 'Rekorun gerisindesin' : 'Tam rekor temposunda';
+        }
+      }
+      const key = ghostText + '|' + deltaText + '|' + side + '|' + sub;
+      if (key === this._taKey) return;
+      this._taKey = key;
+      this.el.taGhost.textContent = ghostText;
+      this.el.taDelta.textContent = deltaText;
+      this.el.taDelta.classList.toggle('ahead', side === 'ahead');
+      this.el.taDelta.classList.toggle('behind', side === 'behind');
+      this.el.taSub.textContent = sub;
+    }
+
+    updateDrift(d) {
+      if (!this.el.driftHud || !d || d.score <= 0) { this.hideDrift(); return; }
+      const score = Math.round(d.score), mult = d.mult || 1;
+      if (!this._driftOn) { this._driftOn = true; this.el.driftHud.classList.add('show'); }
+      const key = score + '|' + mult;
+      if (key === this._driftKey) return;
+      this._driftKey = key;
+      this.el.driftScore.textContent = U.formatScore(score);
+      this.el.driftMult.textContent = 'x' + mult;
+      const tier = mult >= 5 ? 1 : U.clamp((d.time || 0) / 1.4 - (mult - 1), 0, 1);
+      this.el.driftBar.style.width = Math.round(tier * 100) + '%';
+      this.el.driftHud.classList.toggle('hot', mult >= 3);
+    }
+
+    hideDrift() {
+      if (!this._driftOn) return;
+      this._driftOn = false;
+      this.el.driftHud.classList.remove('show', 'hot');
+      this.el.driftBar.style.width = '0%';
+      this._driftKey = '';
+    }
+
+    _driftToast(text, cls, dur) {
+      const el = this.el.driftBank;
+      if (!el) return;
+      el.textContent = text;
+      el.classList.remove('show', 'best', 'cancel');
+      void el.offsetWidth;
+      el.classList.add('show');
+      if (cls) el.classList.add(cls);
+      if (this._bankTimer) clearTimeout(this._bankTimer);
+      this._bankTimer = setTimeout(() => { el.classList.remove('show'); this._bankTimer = 0; }, dur || 1600);
+    }
+
+    showDriftBank(points, isBest) {
+      this.hideDrift();
+      this._driftToast('DRİFT +' + U.formatScore(points) + (isBest ? ' • YENİ REKOR!' : ''), isBest ? 'best' : '', 1700);
+    }
+
+    showDriftCancel() {
+      this.hideDrift();
+      this._driftToast('DRİFT İPTAL', 'cancel', 1000);
+    }
+
+    resetDriftHud() {
+      this.hideDrift();
+      if (this._bankTimer) { clearTimeout(this._bankTimer); this._bankTimer = 0; }
+      if (this.el.driftBank) this.el.driftBank.classList.remove('show', 'best', 'cancel');
+    }
 
     setScreen(name) {
       for (const k in this.el.screens) {
@@ -563,10 +718,12 @@
       for (let i = 0; i < prog.stars.length; i++) if (prog.stars[i]) stars++;
       if (prog.traps) traps = Object.keys(prog.traps).length;
       if (prog.sprints) sprints = Object.keys(prog.sprints).length;
+      const drift = Number(prog.driftBest) || 0;
       const parts = [];
       parts.push('<div class="rec"><span class="rec-k">YILDIZ</span><span class="rec-v">' + stars + ' / ' + meta.stars + '</span></div>');
       parts.push('<div class="rec"><span class="rec-k">HIZ TUZAĞI REKORU</span><span class="rec-v">' + traps + ' / ' + meta.traps + '</span></div>');
       parts.push('<div class="rec"><span class="rec-k">SPRINT</span><span class="rec-v">' + sprints + ' / ' + meta.sprints + '</span></div>');
+      parts.push('<div class="rec"><span class="rec-k">DRİFT REKORU</span><span class="rec-v">' + (drift > 0 ? U.formatScore(drift) : '--') + '</span></div>');
       if (!stars && !traps && !sprints) {
         parts.push('<span class="rec-empty">Açık dünya seni bekliyor: sarı yıldızları topla, hız tuzağı rekoru kır, sprint kapılarından geç!</span>');
       }
@@ -575,8 +732,9 @@
 
     renderRecords(records, difficulty) {
       const r = (records && records[difficulty]) || {};
+      const drift = records && Number(records.driftBest) || 0;
       const box = this.el.menuRecords;
-      if (!r.races) {
+      if (!r.races && !drift) {
         box.innerHTML = '<span class="rec-empty">Bu zorluk seviyesinde henüz bir kaydın yok. İlk yarışını tamamla!</span>';
         return;
       }
@@ -584,31 +742,97 @@
       parts.push('<div class="rec"><span class="rec-k">EN İYİ TUR</span><span class="rec-v">' + U.formatTime(r.bestLap) + '</span></div>');
       parts.push('<div class="rec"><span class="rec-k">EN İYİ YARIŞ</span><span class="rec-v">' + U.formatTime(r.bestRace) + '</span></div>');
       parts.push('<div class="rec"><span class="rec-k">KAZANILAN</span><span class="rec-v">' + (r.wins || 0) + ' / ' + (r.races || 0) + '</span></div>');
+      if (drift > 0) parts.push('<div class="rec"><span class="rec-k">DRİFT REKORU</span><span class="rec-v">' + U.formatScore(drift) + '</span></div>');
+      box.innerHTML = parts.join('');
+    }
+
+    renderTimeRecords(rec, ghost, driftBest) {
+      const box = this.el.menuRecords;
+      const has = rec && rec.runs > 0;
+      const drift = Number(driftBest) || 0;
+      const parts = [];
+      parts.push('<div class="rec"><span class="rec-k">EN İYİ TUR</span><span class="rec-v">' + (has ? U.formatTime(rec.bestLap) : '--:--.---') + '</span></div>');
+      parts.push('<div class="rec"><span class="rec-k">EN İYİ KOŞU</span><span class="rec-v">' + (has ? U.formatTime(rec.bestRace) : '--:--.---') + '</span></div>');
+      parts.push('<div class="rec"><span class="rec-k">HAYALET</span><span class="rec-v">' + (ghost ? U.formatTime(ghost.lap) : 'YOK') + '</span></div>');
+      if (drift > 0) parts.push('<div class="rec"><span class="rec-k">DRİFT REKORU</span><span class="rec-v">' + U.formatScore(drift) + '</span></div>');
+      if (!has && !ghost) {
+        parts.push('<span class="rec-empty">Zamana karşı: en iyi turunu kır, hayaletinle yarış! İlk koşunda hayalet kaydedilir.</span>');
+      }
       box.innerHTML = parts.join('');
     }
 
     showResults(data) {
-      this.el.resultsTitle.textContent = data.position === 1 ? 'ŞAMPİYON!' : data.position + '. SIRADA BİTİRDİN';
-      this.el.resultsSub.textContent = data.position === 1
-        ? 'Çizgiyi ilk sen geçtin — muhteşem sürüş!'
-        : (data.position <= 3 ? 'Podyumdasın! Bir dahaki sefere zirve için gel.' : 'İyi bir yarıştı. Daha hızlısını yapabilirsin!');
+      const panel = this.el.resultsPanel;
+      if (panel) panel.classList.toggle('time-attack', !!data.timeAttack);
+      if (this.el.resKicker) this.el.resKicker.textContent = data.timeAttack ? 'ZAMANA KARŞI' : 'YARIŞ SONU';
+      if (data.timeAttack) {
+        this.el.resultsTitle.textContent = data.newRecord ? 'YENİ REKOR!' : 'KOŞU TAMAM';
+        this.el.resultsTitle.classList.toggle('win', !!data.newRecord);
+        this.el.resultsSub.textContent = data.sub || 'Hayalet turunu kırmaya çalış!';
+      } else {
+        this.el.resultsTitle.textContent = data.position === 1 ? 'ŞAMPİYON!' : data.position + '. SIRADA BİTİRDİN';
+        this.el.resultsSub.textContent = data.position === 1
+          ? 'Çizgiyi ilk sen geçtin — muhteşem sürüş!'
+          : (data.position <= 3 ? 'Podyumdasın! Bir dahaki sefere zirve için gel.' : 'İyi bir yarıştı. Daha hızlısını yapabilirsin!');
+        this.el.resultsTitle.classList.toggle('win', data.position === 1);
+      }
       this.el.resPos.textContent = data.position + '.';
       this.el.resTime.textContent = U.formatTime(data.playerTime);
       this.el.resBest.textContent = U.formatTime(data.playerBest);
-      this.el.resFastest.textContent = data.fastest ? (U.formatTime(data.fastest.time) + ' • ' + data.fastest.name) : '--:--.---';
-      this.el.resultsTitle.classList.toggle('win', data.position === 1);
+      if (data.timeAttack) {
+        if (this.el.resKTime) this.el.resKTime.textContent = 'TOPLAM SÜRE';
+        if (this.el.resKBest) this.el.resKBest.textContent = 'EN İYİ TURUN';
+        if (this.el.resKFastest) this.el.resKFastest.textContent = 'PİST REKORU';
+        this.el.resFastest.textContent = data.trackBest != null ? U.formatTime(data.trackBest) : '--:--.---';
+      } else {
+        if (this.el.resKTime) this.el.resKTime.textContent = 'TOPLAM SÜRE';
+        if (this.el.resKBest) this.el.resKBest.textContent = 'EN İYİ TURUN';
+        if (this.el.resKFastest) this.el.resKFastest.textContent = 'EN HIZLI TUR';
+        this.el.resFastest.textContent = data.fastest ? (U.formatTime(data.fastest.time) + ' • ' + data.fastest.name) : '--:--.---';
+      }
+      const nr = data.newRecords || {};
+      this.el.resTime.classList.toggle('new', !!nr.race);
+      this.el.resBest.classList.toggle('new', !!nr.lap);
+
+      // Yeni rekor rozetleri
+      const badges = this.el.resBadges;
+      if (badges) {
+        badges.innerHTML = '';
+        const list = data.badges || [];
+        for (const text of list) {
+          const b = document.createElement('span');
+          b.className = 'res-badge';
+          b.textContent = text;
+          badges.appendChild(b);
+        }
+      }
+      // Tur dökümü
+      const laps = this.el.resLaps;
+      if (laps) {
+        laps.innerHTML = '';
+        const times = data.lapTimes || [];
+        for (let i = 0; i < times.length; i++) {
+          const el = document.createElement('span');
+          el.className = 'res-lap' + (i === data.bestLapIndex ? ' best' : '');
+          el.textContent = 'T' + (i + 1) + ' ' + U.formatTime(times[i]);
+          laps.appendChild(el);
+        }
+      }
+      // Sıralama listesi (zamana karşıda yoktur)
       const list = this.el.resultsList;
       list.innerHTML = '';
-      data.rows.forEach(function (row) {
-        const el = document.createElement('div');
-        el.className = 'res-row' + (row.isPlayer ? ' me' : '');
-        const pos = document.createElement('span'); pos.className = 'res-pos'; pos.textContent = row.pos + '.';
-        const dot = document.createElement('span'); dot.className = 'lb-dot'; dot.style.background = row.colorCss;
-        const name = document.createElement('span'); name.className = 'res-name'; name.textContent = row.name + (row.isPlayer ? ' (SEN)' : '');
-        const val = document.createElement('span'); val.className = 'res-val'; val.textContent = row.timeText;
-        el.appendChild(pos); el.appendChild(dot); el.appendChild(name); el.appendChild(val);
-        list.appendChild(el);
-      });
+      if (!data.timeAttack && data.rows) {
+        data.rows.forEach(function (row) {
+          const el = document.createElement('div');
+          el.className = 'res-row' + (row.isPlayer ? ' me' : '');
+          const pos = document.createElement('span'); pos.className = 'res-pos'; pos.textContent = row.pos + '.';
+          const dot = document.createElement('span'); dot.className = 'lb-dot'; dot.style.background = row.colorCss;
+          const name = document.createElement('span'); name.className = 'res-name'; name.textContent = row.name + (row.isPlayer ? ' (SEN)' : '');
+          const val = document.createElement('span'); val.className = 'res-val'; val.textContent = row.timeText;
+          el.appendChild(pos); el.appendChild(dot); el.appendChild(name); el.appendChild(val);
+          list.appendChild(el);
+        });
+      }
       this.setScreen('results');
       const replay = document.getElementById('btn-restart');
       if (replay) replay.focus({ preventScroll: true });

@@ -102,9 +102,11 @@
     const cellSize = 150, chunks = new Map();
     culled.length = 0;
 
+    const half = (w.boundsHalf || 900) - 25;
+    const cb = w.cityBounds || { x0: -566, x1: -134, z0: 4, z1: 356 };
     function free(x, z, clear) {
-      if (Math.abs(x) > 880 || Math.abs(z) > 880) return false;
-      const n = w.roadHash.nearest(x, z, 20);
+      if (Math.abs(x) > half || Math.abs(z) > half) return false;
+      const n = w.roadHash.nearest(x, z, 22);
       if (n && n.d < n.hw + clear) return false;
       if (w.surfaceAt(x, z) !== 2) return false;
       const list = w.cols.get(Math.floor(x / w.colCell) + ',' + Math.floor(z / w.colCell)) || [];
@@ -116,14 +118,15 @@
       chunks.get(key).push([x, w.heightAt(x, z) - (type === 'rock' ? 0.35 * s : type === 'hay' ? 0.15 : 0.05), z, yaw, s, sy || s]);
     }
     // [tür, hedef, açıklık, boyMin, boyMax, yol kenarında mı, çarpışma yarıçapı]
-    [['house', 280, 7, 0.85, 1.15, true, 0], ['hay', 700, 3, 0.8, 1.2, true, 1], ['log', 900, 3, 0.7, 1.4, false, 0], ['oak', 4200, 4, 0.8, 1.6, false, 0.45], ['pine', 5500, 4, 0.8, 1.7, false, 0.45],
-     ['rock', 4200, 2.5, 0.3, 1.8, false, 0], ['bush', 10000, 2, 0.6, 1.5, false, 0], ['flower', 14000, 1.2, 0.7, 1.4, true, 0],
-     ['tuft', 45000, 0.8, 0.6, 1.5, true, 0]].forEach(function (r) {
+    [['house', 360, 7, 0.85, 1.15, true, 0], ['hay', 900, 3, 0.8, 1.2, true, 1], ['log', 1100, 3, 0.7, 1.4, false, 0], ['oak', 5400, 4, 0.8, 1.6, false, 0.45], ['pine', 6800, 4, 0.8, 1.7, false, 0.45],
+     ['rock', 5200, 2.5, 0.3, 1.8, false, 0], ['bush', 12000, 2, 0.6, 1.5, false, 0], ['flower', 16000, 1.2, 0.7, 1.4, true, 0],
+     ['tuft', 52000, 0.8, 0.6, 1.5, true, 0]].forEach(function (r) {
       const want = Math.round(r[1] * (r[0] === 'house' ? 1 : k));
       for (let t = 0, n = 0; t < want * 14 && n < want; t++) {
-        const x = (rnd() - 0.5) * 1760, z = (rnd() - 0.5) * 1760;
-        if (x > -425 && x < -85 && z > 25 && z < 350) continue;            // şehir ayrı doldurulur
-        if (r[5] && !w.roadHash.nearest(x, z, r[0] === 'house' ? 45 : 28)) continue;
+        const x = (rnd() - 0.5) * half * 2, z = (rnd() - 0.5) * half * 2;
+        if (x > cb.x0 - 15 && x < cb.x1 + 15 && z > cb.z0 - 15 && z < cb.z1 + 15) continue;            // şehir ayrı doldurulur
+        if (x > -725 && x < -545 && z > 15 && z < 580) continue;                                         // batı banliyö
+        if (r[5] && !w.roadHash.nearest(x, z, r[0] === 'house' ? 50 : 30)) continue;
         if (!free(x, z, r[2])) continue;
         const s = r[3] + rnd() * (r[4] - r[3]), yaw = rnd() * 6.283;
         put(r[0], x, z, yaw, s);
@@ -137,7 +140,7 @@
       const pts = Array.from(road.xs, function (x, i) { return { x: x, z: road.zs[i] }; });
       for (let i = 0; i + 1 < pts.length; i++) {
         const a = pts[i], b = pts[i + 1], dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz) || 1;
-        const city = a.x > -425 && a.x < -85 && a.z > 25 && a.z < 350;
+        const city = a.x > cb.x0 && a.x < cb.x1 && a.z > cb.z0 && a.z < cb.z1;
         if (!city && i % 14 === 0) {
           const px = a.x - dz / L * (road.hw + 6), pz = a.z + dx / L * (road.hw + 6);
           if (free(px, pz, 2)) put('pole', px, pz, Math.atan2(dx, dz), 1);

@@ -96,12 +96,19 @@
         const key = car.visual.group.id * 8 + n;
         wh.pivot.getWorldPosition(v);
         const surf = w ? w.surfaceAt(v.x, v.z) : 0;
+        const wetness = NR.RoadWeather ? NR.RoadWeather.wet.value : 0;
+        const sliding = car.speed > 5 && (car.slip > 2.0 || (car.handbrake && car.speed > 4));
         let color = null;
         if (snow > 0.15) color = [0.16, 0.19, 0.25, Math.min(0.75, snow)];
         else if (surf === 1 || surf === 4) color = [0.07, 0.045, 0.025, 0.7];
         else if (surf === 2) color = [0.045, 0.05, 0.018, 0.6];
-        if (!color) { marks.last.delete(key); return; }
-        const x = v.x, z = v.z, y = (w ? w.heightAt(x, z) : 0) + 0.06, p = marks.last.get(key);
+        else if (surf === 0 && sliding) color = [0.024, 0.024, 0.028, (0.32 + Math.min(0.3, car.slip * 0.03)) * (1 - wetness * 0.75)];
+        if (!color || color[3] < 0.03) { marks.last.delete(key); return; }
+        const gy = w ? w.heightAt(v.x, v.z) : 0, x = v.x, z = v.z, y = gy + (w ? 0.098 : 0.06), p = marks.last.get(key);
+        // Off-road / toprak: arka tekerlerden toz bulutu
+        if ((surf === 1 || surf === 2 || surf === 4) && !wh.front && snow < 0.4 && car.speed > 6 && Math.random() < 0.08 && game.effects && game.effects.tireSmoke) {
+          game.effects.tireSmoke(x, z, car.vx, car.vz, 0.45, false, gy, 2);
+        }
         if (!p) { marks.last.set(key, { x: x, y: y, z: z, l: null }); return; }
         const dx = x - p.x, dz = z - p.z, len = Math.hypot(dx, dz);
         if (len < 0.3) return;
@@ -120,10 +127,14 @@
   function setup(game) {
     scene = game.scene;
     const w = game._open ? game.openWorld : null, t = game.track;
-    if (w) bake(-900, -900, 1800, 1800, 900, function (x, z) {
-      const r = w.roadHash.nearest(x, z, 16), city = x > -425 && x < -88 && z > 24 && z < 350;
-      return [w.heightAt(x, z), !city && !(r && r.d < r.hw + 1.6) && w.surfaceAt(x, z) === 2 ? 1 : 0];
-    });
+    if (w) {
+      const H = w.boundsHalf || 1350, cb = w.cityBounds || { x0: -566, x1: -134, z0: 4, z1: 356 };
+      bake(-H, -H, H * 2, H * 2, 1024, function (x, z) {
+        const r = w.roadHash.nearest(x, z, 18);
+        const city = x > cb.x0 && x < cb.x1 && z > cb.z0 && z < cb.z1;
+        return [w.heightAt(x, z), !city && !(r && r.d < r.hw + 1.8) && w.surfaceAt(x, z) === 2 ? 1 : 0];
+      });
+    }
     else {
       const x0 = Math.min.apply(null, Array.from(t.px)) - 90, x1 = Math.max.apply(null, Array.from(t.px)) + 90;
       const z0 = Math.min.apply(null, Array.from(t.pz)) - 90, z1 = Math.max.apply(null, Array.from(t.pz)) + 90;

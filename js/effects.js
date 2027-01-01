@@ -192,19 +192,24 @@
       }
     }
 
-    // Nitro egzoz parıltıları
+    // Nitro egzoz plazma ve kıvılcım izleri
     nitroTrail(x, y, z, vx, vz) {
       const rnd = Math.random;
-      for (let i = 0; i < 2; i++) {
+      for (let i = 0; i < 3; i++) {
+        const hot = i === 0;
         this.spark.spawn({
-          x: x + (rnd() - 0.5) * 0.18, y: y + (rnd() - 0.5) * 0.12, z: z + (rnd() - 0.5) * 0.18,
-          vx: vx * 0.55 + (rnd() - 0.5) * 1.6,
-          vy: 0.2 + rnd() * 1.1,
-          vz: vz * 0.55 + (rnd() - 0.5) * 1.6,
-          size0: 0.2 + rnd() * 0.2, size1: 0.03,
-          life: 0.16 + rnd() * 0.2,
-          alpha: 0.9, r: 0.32, g: 0.72 + rnd() * 0.2, b: 1.0,
-          gravity: -1.0, drag: 1.1
+          x: x + (rnd() - 0.5) * 0.16, y: y + (rnd() - 0.5) * 0.12, z: z + (rnd() - 0.5) * 0.16,
+          vx: vx * 0.38 + (rnd() - 0.5) * 1.4,
+          vy: 0.15 + rnd() * 0.85,
+          vz: vz * 0.38 + (rnd() - 0.5) * 1.4,
+          size0: hot ? 0.34 + rnd() * 0.18 : 0.22 + rnd() * 0.22,
+          size1: hot ? 0.04 : 0.06,
+          life: hot ? 0.14 + rnd() * 0.12 : 0.20 + rnd() * 0.22,
+          alpha: hot ? 1.0 : 0.78,
+          r: hot ? 0.75 : 0.22 + rnd() * 0.25,
+          g: hot ? 0.96 : 0.58 + rnd() * 0.28,
+          b: 1.0,
+          gravity: -0.6, drag: 1.3
         });
       }
     }

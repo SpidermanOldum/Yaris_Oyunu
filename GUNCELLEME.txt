@@ -1,3 +1,71 @@
+NİTRO ROTASI — v31 HDR görüntü hattı, AgX, ıslak yol, HDRI, KTX2, meshopt, duman
+
+- HDR işlem hattı v2 (js/screenfx.js): sahne tek geçişte HalfFloat + derinlik
+  dokusuna çizilir; çeyrek çözünürlükte bloom ve güneş ışınları, tam
+  çözünürlükte AO + SSGI-lite (5 örnekli ekran uzayı ortam ışığı) + SSR +
+  TAA + hareket bulanıklığı tek çözümleme geçişinde birleştirilir. Tone
+  mapping doğrusal HDR üzerinde AgX (punchy) ile yapılır; gökkuşağı/renk
+  kayması azalır, gece siyah ezilmesi giderildi. Telefon profilinde ek
+  geçiş yoktur: doğrudan ACES + düşük maliyetli yol kullanılır.
+- Zaman ve havaya bağlı pozlama, dolgu, ortam ışığı, HDRI yoğunluğu ve
+  sis/gök eşleşmesi; gece gökyüzü koyu lacivert yıldızlı, bulutlar koyu
+  mavi ve saydam, gün batımında sıcak tonlar.
+- Islak/parlak yol: prosedürel su birikintisi maskesi, ıslak zeminde
+  albedo koyulaşması, birikintilerde roughness 0.05-0.15 / nemli asfaltta
+  0.3-0.5, normal yumuşatma + yağmur damla halkaları ve SSR/ortam
+  yansıma parlaması. Fırtınada yol ayna gibi parlar.
+- Dört CC0 Poly Haven HDRI varyantı (day/sunset/night/overcast) saat ve
+  hava durumuna göre seçilir; PMREM önbellekli IBL ve araç yansımaları bu
+  varyantlardan gelir. Prosedürel gök çemberi güneş hizası için korunur.
+- Dağlar: pişmiş gün batımı paleti nötrlenir, saat/hava tonu ve mesafeye
+  bağlı atmosferik pus uygulanır. Ağaçlar: yapraklara geri ışık (translucency)
+  ve gökyüzü kenar ışığı (rim) eklendi; uzak impostor yapraklar da aynı
+  gölgelendirmeyi kullanır.
+- Gölgeler: oyuncuyu izleyen gölge kamerası sahne uzaklığına göre
+  ortalanır, menzil 98 m (pist) / 98 m yarıçap (açık dünya) oldu.
+- KTX2/Basis sıkıştırması: 24 PBR dokusu (asfalt 2K/4K + diğer setler)
+  .ktx2 olarak yüklendi; kaynak JPG'ler kaldırıldı (102 MB -> 21 MB).
+  Araç GLB modelleri meshopt ile sıkıştırıldı (~%40 küçüldü).
+- VFX: tek çizim çağrılı havuzlanmış (192 örnekli) billboard duman sistemi;
+  lastik dumanı, koyu duman, toz modu, zemine yumuşak kesişim ve yakın
+  kamera solması. Drift/kayma, çakıl/toprak ve kar izlerinde duman/toz
+  tetiklenir; hız çizgileri ve nitro hissi son geçişte çizilir.
+- Araç boyası: clearcoat 1, pürüzlülük 0.055, metalik 0.86; sabit envMap
+  yerine HDRI ortam ışığı ve PC'de gerçek sahne küp yansıması kullanılır.
+- WebGPU/TSL MRT işlem hattı yerine aynı hedefi veren WebGL2 eşdeğeri
+  (çoklu hedef yerine tek HDR hedef + derinlik dokusu + birleşik çözümleme,
+  SSGI-lite, TAA, HDRI IBL yoklamaları) uygulandı; klasik betik yapısı
+  bozulmadı.
+
+Chrome masaüstü (1280x720) ve telefon emülasyonunda (844x390, dokunmatik)
+menü, pist yarışı, duman, gündüz/gün batımı/gece/fırtına, açık dünya ve
+4K KTX2 asfalt yüklemesi 0 konsol hatası ile doğrulandı.
+
+NİTRO ROTASI — v30 Zamana Karşı, hayalet, drift ve gamepad
+
+- Yeni Zamana Karşı modu: yapay zekâ araçları olmadan pistte tek başına
+  en iyi tur ve koşu rekorunu kır. Menüde EN İYİ TUR, EN İYİ KOŞU ve
+  HAYALET kayıtları gösterilir.
+- Hayalet araç: en iyi turun kaydedilir ve sonraki koşularda camgöbeği
+  saydam araç olarak pistte yarışır. G tuşuyla açılıp kapatılabilir.
+- Canlı fark göstergesi: hayalete göre önde/geride olduğun süre HUD'da
+  renkli olarak gösterilir. Daha hızlı tur atarsan hayalet yenilenir.
+- Drift puanı: kayma süresince puan ve çarpan birikir, drift bitince
+  rekor denetlenir. Duvara çarpınca veya pist dışına çıkınca drift iptal
+  olur. Pist ve açık dünya için ayrı drift rekoru tutulur.
+- Sonuç ekranı: yeni koşu/tur/hayalet/drift rekor rozetleri, turların
+  süre dökümü ve en iyi tur vurgusu eklendi.
+- Araç seçim kartı: her aracın hız, hızlanma ve tutuş değerleri çubukla
+  gösterilir. Araçların yol tutuşları belirgin şekilde farklılaştı.
+- Gamepad desteği: sol çubuk direksiyon, RT gaz, LT fren, A/RB nitro,
+  X/LB el freni, B kamera, Y yola dön, Start duraklat/devam, Back sessize
+  al. Çarpışma ve nitro başlangıcında titreşim verilir.
+- Lastik aşınması takibi ve telemetride uyarı renkleri eklendi.
+- Telefon yatay menü yerleşimi sıkıştırıldı; kayıt kartları taşmadan sığar.
+
+Chrome'da masaüstü ve telefon boyutunda yarış, zamana karşı, hayalet,
+drift, gamepad, açık dünya ve sonuç ekranı kontrolleri yapıldı.
+
 NİTRO ROTASI — v25 Işık, yansıma ve çevre
 
 - Gökyüzünün güneş, gün saati ve bulut durumuna bağlı aydınlatma haritası
@@ -302,3 +370,46 @@ vendor klasörlerini sitenin mevcut dosyalarının üzerine yükleyin; ZIP'in
 kendisini yüklemek siteyi güncellemez. Yerelde OYNA.bat ile HTTP üzerinden
 çalıştırın; index.html dosyasını doğrudan file:// ile açmayın.
 
+
+
+V31.1 — Masaüstü 1920×1080 + Otomatik 60 FPS
+- Masaüstü iç çözünürlük hedefi 1920×1080; pencere 1080p ise tam 1080p çizilir.
+- 7 kademeli otomatik performans sistemi (ekran kartına göre hatırlanır): 60 FPS altına düşünce iç çözünürlük, gölge, çim/süs detayları, araç LOD (tam → kutu → sprite), görüş menzili ve efektler kademeli azalır.
+- Düşük kademelerde çim kümeleri, tribün oturanları, lastik/bariyer süsleri gizlenir; araç iç aksamı elenir.
+- GPU: AMD Radeon Vega 8 gibi tümleşik kartlarda 1080p pencere korunur, iç çözünürlük ölçeklenir.
+
+- V31.1 düzeltme: GLB araç tekerleklerinde lastik/jant/disk ölçek dönüşümü uygulanmıyordu (tekerler 2.6 kat büyük ve gövdeye taşıyordu); düzeltildi.
+
+- V31.1 düzeltme: Masaüstünde grafik düşürme (çim/süs gizleme, araç parçası eleme, düşük model, görüş kısaltma, iç çözünürlük düşürme) tamamen kaldırıldı; 1920×1080 tam kalite + HDR/AgX korunur. Otomatik düşürme yalnızca telefon modunda çalışır.
+
+
+V31.2 — Ayarlar paneli
+- Ana menüde ve duraklatma ekranında AYARLAR düğmesi: çözünürlük ölçeği (%35-%100, iç çözünürlük göstergesi), HDR/AgX geçişi, post efekt anahtarı (AO, SSR, TAA, bloom, güneş ışınları, hareket bulanıklığı), gölgeler + gölge çözünürlüğü (512-4096) + güncelleme sıklığı, görüş mesafesi, çim/süs detayları, araç yansımaları, hafif araç detayı, doku anizotropisi, FPS sayacı, zorluk, tur sayısı, kamera FOV, kamera sarsıntısı, ana ses düzeyi, sessiz ve tam ekran.
+- TAM KALİTE / DENGELİ / PERFORMANS ön ayarları; özel değişiklikler otomatik 'Özel ayarlar' olarak işaretlenir.
+- Tüm seçimler anında uygulanır ve localStorage'a kaydedilir. Masaüstü varsayılanı yine tam kalite (1920×1080, tüm efektler açık); hiçbir grafik otomatik düşürülmez.
+
+
+V31.3 — Dikey fizik + zıplama rampaları
+- Araç artık gerçekten havalanıyor: yükseklik değişimi balistik yerçekimi (G=12) ile
+  karşılaştırılır; tepe, sırt, uçurum veya rampadan hızlı çıkınca araç yerden kesilir,
+  uçuş süresi ve mesafesi hıza bağlıdır. Dağdan/uçurumdan atlayınca 2+ saniye havada
+  kalınır, inişe kadar yerçekimi ivmesi uygulanır.
+- Havada sürüş: çekiş ve yol tutuşu yoktur; hıza bağlı hava sürüklemesi, direksiyonla
+  sınırlı yaw dönüşü vardır; nitro havada kapalıdır, RPM boşta çalışır.
+- Görsel tutum: havada burun dikey hıza göre kalkar/düşer (pitch), dönüşte gövde yatar
+  (roll); süspansiyon havada serbesttir. Kamera hava yüksekliğini takip eder.
+- İniş: süspansiyon sıkışır ve geri yaylanır, yatay sürtünme uygulanır; dikey darbe
+  > 1.8 m/s ise toz bulutu, > 1.1 m/s ise kamera sarsıntısı + ses + oyuncu sarsıntısı,
+  > 7.5 m/s (0.25 sn üstü uçuş) ise hasar ve daha sert sarsıntı. Normal rampa inişleri
+  (~6 m/s) hasar vermez.
+- Yükseklikli çarpışmalar: açık dünyada ağaç/kaya/bina/uçak/trafik çarpışmaları aracın
+  anlık yüksekliğine göre hesaplanır; yüksekteyken alttaki engeller çarpmaz. Araç-araç
+  çarpışması 1.5 m dikey farktan sonra atlanır. Arazi görsel ızgarası fizik ızgarasıyla
+  eşitlendi (256×256, hücre ≈ 7 m).
+- Kayalık Vadi pisti: iki zıplama rampası (start'tan ~80 m sonra 0.8 m / 8 m çıkış, ve
+  ~1653 m'de 0.65 m / 8 m çıkış); 34 m/s'te ~0.7 sn havada kalıp 17-23 m uçulur.
+- Açık dünya havaalanı: iki adet sarı-siyah çelik zıplama rampası (384,524 ve 470,524;
+  +x yönü, 13 m boy, 8 m genişlik, 1.2 m yükseklik). Yaklaşma-rampa-iniş koridoru asfalt
+  şerit olarak döşendi (beyaz kenar çizgileri, kesikli sarı orta çizgi); koridorda ağaç,
+  çalı, kaya, saman balyası üretilmez. 100+ km/s ile rampadan ~0.7 sn havada, 20 m uçuş.
+- Ölü rock_04 .jpg yüklemeleri kaldırıldı (konsoldaki 404 hataları giderildi).

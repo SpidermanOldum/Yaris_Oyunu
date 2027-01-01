@@ -2,9 +2,29 @@
   'use strict';
   const U = NR.U, P = NR.CFG.physics;
   const ratios = [3.45, 2.32, 1.72, 1.34, 1.08, 0.88];
+  // [ağırlık, motor torku, sürükleme alanı, tutuş çarpanı]
   const profiles = {
-    hyper: [1420, 570, 0.32], wedge: [1360, 540, 0.30],
-    rally: [1250, 455, 0.38], gt: [1620, 590, 0.34], stock: [1550, 490, 0.44]
+    hyper: [1420, 570, 0.32, 1.02], wedge: [1360, 540, 0.30, 1.00],
+    rally: [1250, 455, 0.38, 1.07], gt: [1620, 590, 0.34, 1.00], stock: [1550, 490, 0.44, 0.97]
+  };
+  const carInfo = {
+    hyper: { desc: 'Dengeli hiper spor: yüksek son hız, güçlü fren ve kontrollü viraj.' },
+    wedge: { desc: 'En hızlı düz çizgi: hafif gövde, çevik direksiyon, düşük ağırlık.' },
+    rally: { desc: 'En yüksek yol tutuşu: yağmur, kar ve toprakta fark yaratır.' },
+    gt: { desc: 'Uzun yol canavarı: yüksek tork, stabil ve konforlu hızlı sürüş.' },
+    stock: { desc: 'Klasik yarış efsanesi: ağırdır ama sürüşü öngörülebilir.' }
+  };
+
+  // Menüdeki araç kartı için 0-100 arası görsel puanlar (fizik profilinden türetilir)
+  NR.carStats = function (style) {
+    const p = profiles[style] || profiles.hyper;
+    const pw = p[1] / p[0], top = pw / (p[2] * 2.1);
+    return {
+      speed: Math.round(U.clamp(18 + (top - 0.30) / (0.66 - 0.30) * 78, 12, 100)),
+      accel: Math.round(U.clamp(12 + (pw - 0.30) / (0.42 - 0.30) * 83, 12, 100)),
+      grip: Math.round(U.clamp(15 + (p[3] - 0.95) / (1.09 - 0.95) * 84, 12, 100)),
+      desc: (carInfo[style] || carInfo.hyper).desc
+    };
   };
 
   // Hıza ve lastik tutuşuna bağlı direksiyon ile yanal hız modeli.
@@ -58,12 +78,14 @@
 
   function reset(car) {
     const p = profiles[car.def.style] || profiles.hyper;
-    car.mass = p[0]; car.engineTorque = p[1]; car.dragArea = p[2] * 2.1;
+    car.mass = p[0]; car.engineTorque = p[1]; car.dragArea = p[2] * 2.1; car.gripMul = p[3] || 1;
     car.gear = 1; car.rpm = 900; car.shiftTimer = 0; car.fuel = 55;
     car.damage = 0; car.tireWear = 0; car.damageCooldown = 0;
     car.acceleration = 0; car.lateralAcceleration = 0; car.yawVelocity = 0;
     car.steerAngle = 0; car.pedalGas = 0; car.pedalBrake = 0; car.reverseHold = 0;
     car.suspension = { heave: 0, velocity: 0, pitch: 0, pitchV: 0, roll: 0, rollV: 0 };
+    car.vy = 0; car.airborne = false; car.airTime = 0;
+    car._visPitch = null; car._visRoll = null;
     repairVisual(car.visual);
   }
 
@@ -79,6 +101,8 @@
     const weatherGrip = climate ? climate.grip : 1;
     const mu = Math.max(0.25, dirt * weatherGrip * (1 - car.tireWear * 0.25));
     car.traction = mu;
+    // Araç kimliği: oyuncunun lastik tutuşu seçtiği araca göre hafifçe değişir.
+    const muDrive = car.isPlayer ? Math.min(1.08, mu * (car.gripMul || 1)) : mu;
     // Oyuncu direksiyonu arcade ayarlı; rakiplerin sürüşü değişmez
     const H = car.isPlayer ? { rate: 10, base: 3.2, div: 28, corner: 1.6, response: 14, grip: 1.45 }
       : { rate: P.steerRate, base: P.yawBase, div: P.yawSpeedDiv, corner: 1, response: 8, grip: 1 };
@@ -98,6 +122,31 @@
       car.reverseHold = brake > 0.5 && vf < 0.5 ? (car.reverseHold || 0) + dt : 0;
       throttle = car.fuel > 0 ? car.pedalGas : 0; brake = car.pedalBrake;
     }
+    // Havadayken tekerlek tutunamaz: motor/fren kuvveti yok, yalnızca hava direnci ve hafif aerodinamik yönelim.
+    if (car.airborne) {
+      const ad = 0.5 * 1.225 * car.dragArea / car.mass;
+      const sp = Math.hypot(car.vx, car.vz);
+      if (sp > 0.001) {
+        const k = Math.max(0, sp - ad * sp * sp * dt) / sp;
+        car.vx *= k; car.vz *= k;
+      }
+      const spN = Math.hypot(car.vx, car.vz);
+      const yawRate = -car.steer * Math.min(0.55, spN * 0.012) * (car.isPlayer ? 1.25 : 0.7);
+      car.yawVelocity = U.damp(car.yawVelocity || 0, yawRate, 2.2, dt);
+      car.yaw += car.yawVelocity * dt;
+      car.x += car.vx * dt; car.z += car.vz * dt;
+      const nfx = -Math.sin(car.yaw), nfz = -Math.cos(car.yaw);
+      const nrx = Math.cos(car.yaw), nrz = -Math.sin(car.yaw);
+      car.vf = car.vx * nfx + car.vz * nfz;
+      car.vl = car.vx * nrx + car.vz * nrz;
+      car.speed = Math.hypot(car.vx, car.vz);
+      car.slip = Math.abs(car.vl) * 0.25;
+      car.acceleration = 0; car.lateralAcceleration = 0;
+      car.braking = false; car.handbrake = false; car.throttle = 0;
+      car.steerAngle = car.steer * 0.18;
+      car.rpm = U.damp(car.rpm, Math.min(7200, 1400 + throttle * Math.max(0, 1 - car.speed / 40) * 2600 + car.speed * 25), 2.5, dt);
+      return;
+    }
     let rpm = Math.max(900, speed / wheelR * 9.5493 * ratios[car.gear - 1] * 3.4);
     if (car.shiftTimer === 0) {
       if (rpm > 6900 && car.gear < 6) { car.gear++; car.shiftTimer = 0.18; }
@@ -112,7 +161,7 @@
     const power = car.power || 1;
     let drive = car.shiftTimer > 0 ? 0 : driveForce / car.mass * throttle * power * engineHealth;
     if (car.rpm > 7550) drive *= 0.2;
-    const limit = 9.81 * mu * (1.15 + speed * speed * 0.00008);
+    const limit = 9.81 * muDrive * (1.15 + speed * speed * 0.00008);
     drive = Math.min(drive, limit);
     if (car.boost && throttle > 0) drive = Math.min(limit * 1.22, drive + P.nitroAccel * engineHealth);
     if (throttle && vf < -0.3) vf = Math.min(0, vf + 22 * mu * dt);
@@ -132,12 +181,12 @@
     vf -= (aero + rolling + (throttle === 0 ? 0.024 * vf : 0) + 9.81 * grade) * dt;
     if (!throttle && !brake && Math.abs(vf) < 0.14) vf = 0;
     if (car.isPlayer) {
-      playerHandling(car, before, vf, vl, mu, speed, hb, dt);
+      playerHandling(car, before, vf, vl, muDrive, speed, hb, dt);
       car.acceleration = (car.vf - before) / dt;
       car.braking = brake > 0.1 && car.vf > 0.3 || hb && speed > 0.8;
       car.handbrake = hb; car.throttle = throttle;
       car.fuel = Math.max(0, car.fuel - dt * (0.0005 + throttle * (car.rpm / 7000) * 0.011 + (car.boost ? 0.014 : 0)));
-      car.tireWear = Math.min(1, car.tireWear + dt * car.slip * speed * 0.0000015);
+      car.tireWear = Math.min(1, car.tireWear + dt * (0.000025 + Math.abs(car.slip) * speed * 0.0000075 + (hb && speed > 4 ? 0.00045 : 0)));
       return;
     }
     const friction = (hb ? P.gripHandbrake : P.grip * H.grip) * mu;
@@ -156,7 +205,7 @@
     car.braking = brake > 0.1 && vf > 0.3 || hb && speed > 0.8;
     car.handbrake = hb; car.throttle = throttle;
     car.fuel = Math.max(0, car.fuel - dt * (0.0005 + throttle * (car.rpm / 7000) * 0.011 + (car.boost ? 0.014 : 0)));
-    car.tireWear = Math.min(1, car.tireWear + dt * car.slip * speed * 0.0000015);
+    car.tireWear = Math.min(1, car.tireWear + dt * (0.000025 + Math.abs(car.slip) * speed * 0.0000075 + (hb && speed > 4 ? 0.00045 : 0)));
   }
 
   function spring(s, key, velocityKey, target, stiffness, damping, dt) {

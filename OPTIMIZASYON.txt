@@ -1,3 +1,14 @@
+V31 — HDR işlem hattı ve sıkıştırma (önceki maddeler geçerli)
+
+PC profilinde sahne tek geçişte HalfFloat hedefe, derinlik dokusuyla çizilir;
+AO, SSGI-lite, SSR, TAA ve hareket bulanıklığı tek çözümleme geçişinde
+birleştirilir. Telefon profilinde ek geçiş yoktur; doğrudan ACES ile çizilir,
+SSGI/SSR/TAA/hareket bulanıklığı kapalıdır.
+PBR dokuları KTX2 (Basis ETC1S) olarak GPU'da sıkıştırılmış kalır: 102 MB
+JPG yerine 21 MB KTX2 yüklenir. Araç GLB'leri meshopt ile küçültülmüştür.
+Duman/toz tek çizim çağrılı 192 örnekli havuzla çizilir. Gölge kamerası
+oyuncuyu izler; menzil 98 m'dir.
+
 NİTRO ROTASI — v21 optimizasyon
 
 Görüş

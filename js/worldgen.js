@@ -64,6 +64,7 @@
     }
     const t=new THREE.CanvasTexture(c);t.userData.worldOwned=true;t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=NR.maxAniso||8;
     const light=new THREE.CanvasTexture(glow);light.colorSpace=THREE.SRGBColorSpace;light.userData.worldOwned=true;
+    t.wrapS=t.wrapT=light.wrapS=light.wrapT=THREE.RepeatWrapping;
     return {map:t,glow:light};
   }
   NR.buildThemeGantry = function (tr) {
@@ -207,16 +208,34 @@
       const radius=Math.hypot(w,d)/2+tr.halfWidth+10;
       if(tr.distToCenterSq(x,z)<radius*radius || rnd()<0.20)continue;
       const height=10+Math.pow(rnd(),1.8)*65;
-      tr.cityFootprints.push({x:x,z:z,r:Math.hypot(w,d)/2});
+      tr.cityFootprints.push({x:x,z:z,r:Math.hypot(w,d)/2,w:w,d:d,h:height});
       sets[Math.floor(rnd()*4)].push({x,y:height/2-0.02,z,sx:w,sy:height,sz:d});
       caps.push({x,y:height+0.07,z,sx:w+0.2,sy:0.18,sz:d+0.2});
       roofs.push({x,y:height+0.9,z,sx:w*0.48,sy:1.8,sz:d*0.48});
     }
     sets.forEach(function(list,i) {
       const f=facade(i);
-      instances(scene,new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({
+      const mat=new THREE.MeshStandardMaterial({
         map:f.map,emissiveMap:f.glow,emissive:0xffffff,emissiveIntensity:0.8,roughness:0.48,metalness:0.18
-      }),list,true);
+      });
+      // Pencere aralıkları bina boyutundan bağımsız, metre cinsinden sabittir.
+      mat.onBeforeCompile=function(sh) {
+        sh.vertexShader=sh.vertexShader.replace('#include <uv_vertex>', [
+          '#include <uv_vertex>',
+          'vec3 buildingSize = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));',
+          'vec3 faceN = abs(normal);',
+          'float across = faceN.z > faceN.x ? position.x * buildingSize.x : position.z * buildingSize.z;',
+          'vec2 facadeUv = faceN.y > 0.8 ? vec2(0.002, 0.998) : vec2(across / 24.0, (position.y + 0.5) * buildingSize.y / 51.2);',
+          '#ifdef USE_MAP',
+          'vMapUv = facadeUv;',
+          '#endif',
+          '#ifdef USE_EMISSIVEMAP',
+          'vEmissiveMapUv = facadeUv;',
+          '#endif'
+        ].join('\n'));
+      };
+      mat.customProgramCacheKey=()=> 'city-facade-metre';
+      instances(scene,NR.beveledBox(.012),mat,list,true);
     });
     instances(scene,new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:0x535960,roughness:0.85}),roofs,true);
     instances(scene,new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:0x74787a,roughness:0.95}),caps,false);

@@ -1,7 +1,7 @@
 /* Kamera ve araç hareketinden ekran uzayında hız tamponu */
 (function () {
   'use strict';
-  const settings = { enabled: true, taps: 8, interval: 1, shutter: 0.32, maxVelocity: 0.018 };
+  const settings = { enabled: false, taps: 6, interval: 1, shutter: 0.16, maxVelocity: 0.009 };
   let target = null, material = null, proxyScene = null, sceneRef = null, frame = 0, valid = false;
   let worlds = new WeakMap(), proxies = new WeakMap();
   const prevVP = new THREE.Matrix4(), currentVP = new THREE.Matrix4(), prevMVP = new THREE.Matrix4();

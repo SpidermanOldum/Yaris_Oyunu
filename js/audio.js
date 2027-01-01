@@ -88,6 +88,26 @@
         this.roadFilter = ctx.createBiquadFilter(); this.roadFilter.type = 'bandpass'; this.roadFilter.frequency.value = 220;
         this.roadGain = ctx.createGain(); this.roadGain.gain.value = 0;
         roadSrc.connect(this.roadFilter); this.roadFilter.connect(this.roadGain); this.roadGain.connect(this.master); roadSrc.start();
+
+        // Kısa şehir/bina yankısı (delay feedback)
+        this.echoDelay = ctx.createDelay(0.35);
+        this.echoDelay.delayTime.value = 0.13;
+        this.echoFb = ctx.createGain(); this.echoFb.gain.value = 0.24;
+        this.echoWet = ctx.createGain(); this.echoWet.gain.value = 0;
+        this.echoFilter = ctx.createBiquadFilter(); this.echoFilter.type = 'lowpass'; this.echoFilter.frequency.value = 1800;
+        this.engGain.connect(this.echoDelay);
+        this.echoDelay.connect(this.echoFilter);
+        this.echoFilter.connect(this.echoFb);
+        this.echoFb.connect(this.echoDelay);
+        this.echoFilter.connect(this.echoWet);
+        this.echoWet.connect(this.master);
+
+        // Polis sireni (uzaklığa göre yumuşak çifte frekans)
+        this.sirenOsc = ctx.createOscillator(); this.sirenOsc.type = 'sawtooth'; this.sirenOsc.frequency.value = 660;
+        this.sirenFilter = ctx.createBiquadFilter(); this.sirenFilter.type = 'bandpass'; this.sirenFilter.frequency.value = 920; this.sirenFilter.Q.value = 1.6;
+        this.sirenGain = ctx.createGain(); this.sirenGain.gain.value = 0;
+        this.sirenOsc.connect(this.sirenFilter); this.sirenFilter.connect(this.sirenGain); this.sirenGain.connect(this.master);
+        this.sirenOsc.start();
         this.ready = true;
       } catch (e) {
         console.warn('Ses başlatılamadı:', e);
@@ -141,18 +161,55 @@
       this.engGain.gain.setTargetAtTime(vol, t, 0.09);
 
       const sf = U.clamp(speed / 80, 0, 1);
-      this.windGain.gain.setTargetAtTime(active ? sf * sf * 0.17 + (this.weatherWind || 0) * 0.055 : 0, t, 0.15);
-      this.windFilter.frequency.setTargetAtTime(500 + sf * 700, t, 0.15);
+      this.windGain.gain.setTargetAtTime(active ? sf * sf * 0.21 + (this.weatherWind || 0) * 0.06 : 0, t, 0.14);
+      this.windFilter.frequency.setTargetAtTime(480 + sf * 920, t, 0.14);
 
       const slip = p.slip || 0;
       const squeal = active ? U.clamp((slip - 1.6) / 6.5, 0, 1) * (0.045 + sf * 0.075) : 0;
       this.sqGain.gain.setTargetAtTime(squeal, t, 0.07);
       this.nitroGain.gain.setTargetAtTime(active && p.boosting ? 0.115 : 0, t, 0.07);
 
+      if (this.echoWet) this.echoWet.gain.setTargetAtTime(active ? (p.echo || 0) * 0.22 : 0, t, 0.25);
+
       if (active && gear > this.lastGear && kmh > 10) {
-        this._tone(170, 0.07, 'triangle', 0.05, 0, 110);
+        this.shiftPop(throttle);
+      }
+      // Toprak/çimen yüzeyinde ara sıra hafif taş/çakıl çıtırtısı
+      if (active && (p.surface === 1 || p.surface === 2 || p.surface === 4) && kmh > 25 && Math.random() < 0.06) {
+        this._noise(0.045, 0.028, 'highpass', 1800, 1.2);
       }
       this.lastGear = gear;
+    }
+
+    shiftPop(throttle) {
+      if (!this.ready) return;
+      this._tone(165, 0.075, 'triangle', 0.055, 0, 92);
+      if (throttle > 0.35) {
+        // Turbo blow-off + hafif egzoz patlaması
+        this._noise(0.16, 0.055, 'bandpass', 2400, 2.2, 1100);
+        this._noise(0.08, 0.085, 'lowpass', 420, 0.8, 120);
+      }
+    }
+
+    updateSiren(active, distance) {
+      if (!this.ready || !this.sirenGain) return;
+      const t = this.ctx.currentTime;
+      if (!active) { this.sirenGain.gain.setTargetAtTime(0, t, 0.12); return; }
+      const wave = 0.5 + 0.5 * Math.sin(t * 7.2);
+      const freq = 640 + wave * 340;
+      const att = U.clamp(1 - (distance || 0) / 170, 0.08, 1);
+      this.sirenOsc.frequency.setTargetAtTime(freq, t, 0.03);
+      this.sirenGain.gain.setTargetAtTime(0.052 * att, t, 0.08);
+    }
+
+    launchBoost() {
+      this._tone(240, 0.22, 'sawtooth', 0.10, 0, 620);
+      this._noise(0.32, 0.11, 'bandpass', 1200, 1.2, 2800);
+    }
+
+    cashChime() {
+      this._tone(987.77, 0.09, 'sine', 0.11, 0);
+      this._tone(1318.51, 0.16, 'sine', 0.11, 0.07);
     }
 
     updateWeather(rain, wind, active) {

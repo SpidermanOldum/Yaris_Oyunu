@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8"><title>araba testi</title>
+<style>html,body{margin:0;height:100%;background:#101418;overflow:hidden}canvas{display:block}
+#log{position:fixed;left:8px;top:8px;color:#cfe;font:11px monospace;white-space:pre;background:rgba(0,0,0,.55);padding:6px;max-width:620px}</style>
+</head><body>
+<div id="log">yükleniyor…</div>
+<script src="vendor/three.min.js"></script>
+<script src="vendor/three-addons.min.js"></script>
+<script src="js/config.js"></script>
+<script src="js/assets.js"></script>
+<script>
+(function () {
+  const q = new URLSearchParams(location.search);
+  const mode = q.get('m') || 'gt';
+  const log = document.getElementById('log');
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.setPixelRatio(1);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.06;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  document.body.appendChild(renderer.domElement);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x9fb6cf);
+  scene.add(new THREE.HemisphereLight(0xffd9c0, 0x3c4066, 1.1));
+  scene.add(new THREE.AmbientLight(0x8f9bd0, 0.2));
+  const sun = new THREE.DirectionalLight(0xffcf9e, 2.9);
+  sun.position.set(-14, 20, -18); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.camera.left = -14; sun.shadow.camera.right = 14; sun.shadow.camera.top = 14; sun.shadow.camera.bottom = -14;
+  scene.add(sun);
+  const cam = new THREE.PerspectiveCamera(38, innerWidth / innerHeight, 0.1, 300);
+  const view = q.get('v') || '34';
+  if (view === 'front') { cam.position.set(3.6, 1.25, 6.2); cam.lookAt(0, 0.7, 0); }
+  else if (view === 'side') { cam.position.set(7.2, 1.4, 0); cam.lookAt(0, 0.75, 0); }
+  else if (view === 'rear') { cam.position.set(-3.6, 1.5, -6.2); cam.lookAt(0, 0.7, 0); }
+  else { cam.position.set(4.6, 2.0, 5.4); cam.lookAt(0, 0.72, 0); }
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: 0x70786a, roughness: 0.95 }));
+  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+  const lines = [];
+  window.onerror = function (m, s, l) { lines.push('HATA ' + m + ' @' + l); log.textContent = lines.join('\n'); };
+  lines.push('NR=' + (typeof NR) + ' Assets=' + (typeof NR !== 'undefined' && !!NR.Assets));
+  const hdrLoader = new THREE.RGBELoader();
+  let done = 0;
+  function finish() {
+    if (++done < 3) return;
+    log.textContent = lines.join('\n');
+    renderer.render(scene, cam);
+    document.title = 'OK';
+  }
+  // HDR ortam
+  hdrLoader.load('assets/sky/sunset.hdr', function (tex) {
+    tex.mapping = THREE.EquirectangularReflectionMapping;
+    scene.background = tex; scene.backgroundIntensity = 0.88;
+    try {
+      const pm = new THREE.PMREMGenerator(renderer);
+      scene.environment = pm.fromEquirectangular(tex).texture;
+      scene.environmentIntensity = 0.6;
+      pm.dispose();
+    } catch (e) { lines.push('pmrem: ' + e.message); }
+    finish();
+  }, undefined, function () { lines.push('HDR yok'); finish(); });
+  const gl = new THREE.GLTFLoader();
+  const want = mode === 'classic' ? 'assets/models/car_classic.glb' : 'assets/models/car_gt.glb';
+  const wantLod = mode === 'classic' ? 'assets/models/car_classic_lod.glb' : 'assets/models/car_gt_lod.glb';
+  Promise.all([gl.loadAsync(want).catch(() => null), gl.loadAsync(wantLod).catch(() => null)]).then(function (r) {
+    NR.Assets.templates = {};
+    const key = mode === 'classic' ? 'classic' : 'gt';
+    if (r[0]) NR.Assets.templates[key] = mode === 'classic' ? NR.Assets._bc(r[0]) : NR.Assets._bg(r[0]);
+    if (r[1]) NR.Assets.templates[key + 'Lod'] = mode === 'classic' ? NR.Assets._bc(r[1]) : NR.Assets._bg(r[1]);
+    const def = { color: 0xe8323c, style: 'hyper', accent: 0xffffff };
+    const vis = mode === 'classic' ? NR.Assets.buildClassic(def, true) : NR.Assets.buildGT(def, true);
+    if (!vis) { lines.push('ARAÇ KURULAMADI'); finish(); return; }
+    vis.group.traverse(function (o) { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    scene.add(vis.group);
+    (vis.ownedMats || []).forEach(function (m) {
+      lines.push(m.name + ' renk=' + (m.color ? m.color.getHexString() : '-') + ' vc=' + m.vertexColors +
+        ' metal=' + (m.metalness || 0).toFixed(2) + ' rough=' + (m.roughness || 0).toFixed(2) +
+        ' map=' + (m.map ? 'var' : 'yok') + ' emis=' + (m.emissiveIntensity || 0));
+    });
+    finish();
+  });
+})();
+</script>
+</body></html>

@@ -87,14 +87,14 @@
     done.add(mat);
     const m = surfaceMaps(), paint = mat.isMeshPhysicalMaterial && mat.clearcoat > 0;
     if (paint) {
-      mat.metalness = 0.82; mat.roughness = 0.32;
-      mat.clearcoat = 1; mat.clearcoatRoughness = 0.11;
+      mat.metalness = 0.86; mat.roughness = 0.28;
+      mat.clearcoat = 1; mat.clearcoatRoughness = 0.055;
       if (hasUv) {
         mat.roughnessMap = m.paint; mat.metalnessMap = m.paint;
         if (!mat.map) mat.map = m.color;
       }
-      if (mat.normalScale) mat.normalScale.set(0.38, 0.38);
-      if (mat.clearcoatNormalScale) mat.clearcoatNormalScale.set(0.12, 0.12);
+      if (mat.normalScale) mat.normalScale.set(0.34, 0.34);
+      if (mat.clearcoatNormalScale) mat.clearcoatNormalScale.set(0.08, 0.08);
     } else if (mat.metalness >= 0.65 && mat.roughness >= 0.08) {
       if (hasUv) {
         mat.roughnessMap = m.metal; mat.metalnessMap = m.metal;
@@ -103,8 +103,10 @@
       mat.roughness = Math.min(0.5, Math.max(0.19, mat.roughness * 1.25));
     }
     if (mat.metalness >= 0.45) {
-      if (!mat.envMap) mat.envMap = env();
-      mat.envMapIntensity = Math.max(1.15, mat.envMapIntensity || 1);
+      // Sabit prosedürel envMap yerine sahnenin HDRI ortamı (scene.environment) kullanılır;
+      // böylece araç yansımaları gündüz / gün batımı / gece / bulutlu havayla otomatik değişir.
+      if (mat.envMap && mat.envMap === environment) mat.envMap = null;
+      mat.envMapIntensity = paint ? Math.max(1.5, mat.envMapIntensity || 1) : Math.max(1.3, mat.envMapIntensity || 1);
     }
     mat.needsUpdate = true;
   }

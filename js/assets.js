@@ -4,16 +4,23 @@
 
   const A = NR.Assets = {
     ready: false, loading: false, failed: false, lowPower: false, progress: 0,
-    hdrTex: null, envTex: null, templates: {},
+    hdrTex: null, envTex: null, templates: {}, hdri: {}, envCache: {}, currentVariant: 'sunset',
     bgIntensity: 0.88, fogColor: 0xd9b99a, envGain: 0.6
   };
 
+  // Poly Haven CC0 HDRI çeşitleri: saat ve havaya göre ortam ışığı + araç yansımaları
+  const HDR_VARIANTS = [
+    { key: 'sunset', url: 'assets/sky/sunset.hdr', gain: 0.62, weight: 4491067 },
+    { key: 'day', url: 'assets/sky/day.hdr', gain: 0.60, weight: 5451493 },
+    { key: 'night', url: 'assets/sky/night.hdr', gain: 0.92, weight: 5461210 },
+    { key: 'overcast', url: 'assets/sky/overcast.hdr', gain: 0.74, weight: 4335717 }
+  ];
   const HDR_URL = 'assets/sky/sunset.hdr';
   const MODELS = [
-    { key: 'gt', url: 'assets/models/car_gt.glb', kind: 'gt', lod: false, weight: 11778688 },
-    { key: 'gtLod', url: 'assets/models/car_gt_lod.glb', kind: 'gt', lod: true, weight: 6848012 },
-    { key: 'classic', url: 'assets/models/car_classic.glb', kind: 'classic', lod: false, weight: 5422412 },
-    { key: 'classicLod', url: 'assets/models/car_classic_lod.glb', kind: 'classic', lod: true, weight: 2275580 }
+    { key: 'gt', url: 'assets/models/car_gt.glb', kind: 'gt', lod: false, weight: 5193336 },
+    { key: 'gtLod', url: 'assets/models/car_gt_lod.glb', kind: 'gt', lod: true, weight: 4129632 },
+    { key: 'classic', url: 'assets/models/car_classic.glb', kind: 'classic', lod: false, weight: 2533128 },
+    { key: 'classicLod', url: 'assets/models/car_classic_lod.glb', kind: 'classic', lod: true, weight: 1909356 }
   ];
   const HDR_WEIGHT = 4611459;
   const Y_AXIS = new THREE.Vector3(0, 1, 0);
@@ -102,7 +109,8 @@
       if (rim) box.setFromObject(rim); else box.setFromObject(wn);
       const c = box.getCenter(new THREE.Vector3());
       // Model +Z'ye bakar; oyun araçları -Z yönüne baktığı için 180° döndürülür.
-      const info = { front: /Front/.test(wn.name), center: new THREE.Vector3(-c.x, c.y, -c.z), radius: 0.384, spin: new Map(), caliper: new Map() };
+      // Tekerlek alt parçaları dingil düğümüne göre kendi yerel ölçek/konumlarıyla saklanır.
+      const info = { front: /Front/.test(wn.name), center: new THREE.Vector3(-c.x, c.y, -c.z), radius: 0.384, spin: new Map(), caliper: new Map(), inv: wn.matrixWorld.clone().invert() };
       wn.traverse(function (o) { if (o.isMesh) wheelByMesh.set(o, info); });
       wheels.push(info);
     }
@@ -119,7 +127,9 @@
       if (wi) {
         // Tekerlek geometrisi dingil merkezli, X dingil eksenli kendi yerel çerçevesinde saklanır.
         const target = /BrakePad/.test(o.name) ? wi.caliper : wi.spin;
-        add(target, o.material, o.geometry, null);
+        // Dingil düğümü dönüşümü (yönlendirme) hariç, alt düğümün lastik/jant ölçek ve ofseti uygulanır.
+        const local = new THREE.Matrix4().multiplyMatrices(wi.inv, o.matrixWorld);
+        add(target, o.material, o.geometry, local);
       } else {
         tmp.multiplyMatrices(flip, o.matrixWorld);
         add(bodyMap, o.material, o.geometry, tmp.clone());
@@ -373,25 +383,43 @@
     return t;
   }
 
-  A.applySky = function (scene, world, renderer) {
-    if (!A.hdrTex) return false;
-    if (!A.envTex && renderer) {
-      try {
-        const pm = new THREE.PMREMGenerator(renderer);
-        const src = dimEnvSource(A.hdrTex, A.envGain);
-        A.envTex = pm.fromEquirectangular(src).texture;
-        if (src !== A.hdrTex) src.dispose();
-        pm.dispose();
-      } catch (e) { console.warn('PMREM üretilemedi', e); }
-    }
-    scene.background = A.hdrTex;
-    if (A.envTex) scene.environment = A.envTex;
-    if (scene.backgroundIntensity !== undefined) scene.backgroundIntensity = A.bgIntensity;
-    if (world && world.sky) world.sky.visible = false;
+  A.envFor = function (key, renderer) {
+    const v = HDR_VARIANTS.find(function (x) { return x.key === key; });
+    const k = v ? v.key : 'sunset';
+    if (A.envCache[k]) return A.envCache[k];
+    const tex = A.hdri[k] || (k === 'sunset' ? A.hdrTex : null);
+    if (!tex || !renderer) return null;
+    try {
+      const pm = new THREE.PMREMGenerator(renderer);
+      const gain = (v ? v.gain : A.envGain);
+      const src = dimEnvSource(tex, gain);
+      const env = pm.fromEquirectangular(src).texture;
+      if (src !== tex) src.dispose();
+      pm.dispose();
+      A.envCache[k] = env;
+      if (k === 'sunset') A.envTex = env;
+    } catch (e) { console.warn('PMREM üretilemedi: ' + k, e); }
+    return A.envCache[k] || null;
+  };
+
+  A.applySky = function (scene, world, renderer, variant) {
+    if (!A.hdrTex && !A.hdri.sunset) return false;
+    const key = variant || 'sunset';
+    const env = A.envFor(key, renderer);
+    if (!env) return false;
+    A.currentVariant = key;
+    scene.environment = env;
+    scene.background = null;   // görünür gökyüzü prosedürel gök küresi + HDRI ortam ışığı
+    if (scene.backgroundIntensity !== undefined) scene.backgroundIntensity = 0;
     if (world) world.hdri = true;
-    if (scene.fog) scene.fog.color.setHex(A.fogColor);
     return true;
   };
+
+  function makeGLTFLoader() {
+    const l = new THREE.GLTFLoader();
+    if (THREE.MeshoptDecoder && l.setMeshoptDecoder) l.setMeshoptDecoder(THREE.MeshoptDecoder);
+    return l;
+  }
 
   /* ---------- yükleme ---------- */
   A.load = function (onProgress) {
@@ -422,11 +450,22 @@
     }
     A._promise = new Promise(function (resolve) {
       const jobs = [];
-      jobs.push(tracked('hdr', new THREE.RGBELoader(), HDR_URL).then(function (tex) {
-        if (tex) { tex.mapping = THREE.EquirectangularReflectionMapping; A.hdrTex = tex; }
-      }));
+      const loadHdr = function (v) {
+        return tracked('hdr_' + v.key, new THREE.RGBELoader(), v.url).then(function (tex) {
+          if (tex) {
+            tex.mapping = THREE.EquirectangularReflectionMapping;
+            A.hdri[v.key] = tex;
+            if (v.key === 'sunset') A.hdrTex = tex;
+          }
+        });
+      };
+      jobs.push(loadHdr(HDR_VARIANTS[0]));
+      // Diğer HDRI çeşitleri ana yükleme bitince arka planda gelir (gece/gündüz/bulutlu ortam ışığı)
+      const loadRest = function () {
+        for (let i = 1; i < HDR_VARIANTS.length; i++) loadHdr(HDR_VARIANTS[i]);
+      };
       for (const m of MODELS) {
-        jobs.push(tracked(m.key, new THREE.GLTFLoader(), m.url).then(function (gltf) {
+        jobs.push(tracked(m.key, makeGLTFLoader(), m.url).then(function (gltf) {
           if (!gltf) return;
           try {
             A.templates[m.key] = m.kind === 'gt' ? buildGTTemplate(gltf) : buildClassicTemplate(gltf);
@@ -437,6 +476,7 @@
         A.loading = false;
         A.ready = !!(A.hdrTex || A.templates.gt || A.templates.gtLod || A.templates.classic || A.templates.classicLod);
         A.failed = !A.ready;
+        loadRest();
         resolve(A.ready);
       });
     });

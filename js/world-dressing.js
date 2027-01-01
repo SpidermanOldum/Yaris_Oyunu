@@ -100,15 +100,6 @@
     }
     const rockMat=new THREE.MeshStandardMaterial({color:0xb8aa95,roughness:1});
     const smallMat=new THREE.MeshStandardMaterial({color:0xb8aa95,roughness:1});
-    const loader=new THREE.TextureLoader();
-    for(const spec of [['color','map'],['normal','normalMap'],['rough','roughnessMap']]) {
-      loader.load('assets/pbr/rock_04-'+spec[0]+'-2k.jpg',function(t) {
-        t.colorSpace=spec[0]==='color'?THREE.SRGBColorSpace:THREE.NoColorSpace;
-        t.wrapS=t.wrapT=THREE.RepeatWrapping;
-        t.userData.worldOwned=true;
-        for(const m of [rockMat,smallMat]) { m[spec[1]]=t; m.needsUpdate=true; }
-      });
-    }
     batch(tr.scene,new THREE.DodecahedronGeometry(1,2),rockMat,rocks,true);
     batch(tr.scene,new THREE.IcosahedronGeometry(1,1),smallMat,scree,true);
     batch(tr.scene,foliage(),leafMaterial(),shrubs,false);

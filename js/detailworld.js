@@ -270,7 +270,8 @@
     }
     batch(scene,sandstone(),rock,cliffs,true);
     batch(scene,new THREE.IcosahedronGeometry(1,1),rockSmall,stones,true);
-    batch(scene,tuft(),new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:1}),grass,false);
+    var tuftMesh=batch(scene,tuft(),new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:1}),grass,false);
+    if(tuftMesh){tuftMesh.userData.worldDetail=true;tuftMesh.name='detail-grass-tufts';}
     batch(scene,new THREE.IcosahedronGeometry(1,1),new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,flatShading:true}),shrubs,true);
     // Eğimli yüzeyde düz gölge lekeleri kullanılmaz.
   }
@@ -294,8 +295,10 @@
     batch(scene,pg,fenceMat,panels,false);
     batch(scene,new THREE.BoxGeometry(1,1,1),metal,posts,true);
     const tire=new THREE.TorusGeometry(.34,.12,8,16);tire.rotateX(Math.PI/2);
-    batch(scene,tire,new THREE.MeshStandardMaterial({color:0x202326,roughness:.95,normalMap:m.normal,normalScale:new THREE.Vector2(.1,.1)}),tires,true);
-    batch(scene,new THREE.CylinderGeometry(1,1,1,12),new THREE.MeshStandardMaterial({color:0xffffff,roughness:.7}),caps,true);
+    var detailMesh=batch(scene,tire,new THREE.MeshStandardMaterial({color:0x202326,roughness:.95,normalMap:m.normal,normalScale:new THREE.Vector2(.1,.1)}),tires,true);
+    if(detailMesh){detailMesh.userData.worldDetail=true;detailMesh.name='detail-tires';}
+    detailMesh=batch(scene,new THREE.CylinderGeometry(1,1,1,12),new THREE.MeshStandardMaterial({color:0xffffff,roughness:.7}),caps,true);
+    if(detailMesh){detailMesh.userData.worldDetail=true;detailMesh.name='detail-caps';}
     for(let s=75;s<tr.L;s+=100){
       const w=tr.worldAt(s,(Math.floor(s/100)%2?1:-1)*(tr.halfWidth+7));
       towers.push(place(w,0,5,0,.20,10,.20));
@@ -323,8 +326,7 @@
       }
     }
     const seatMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.8});
-    batch(scene,new THREE.BoxGeometry(1,1,1),seatMat,seats,true);batch(scene,new THREE.BoxGeometry(1,1,1),seatMat,backs,true);
-    batch(scene,new THREE.BoxGeometry(1,1,1),seatMat,people,true);batch(scene,new THREE.IcosahedronGeometry(1,1),seatMat,heads,true);
+    ['detail-seats','detail-backs','detail-people','detail-heads'].forEach(function(nm,k){var dm=batch(scene,k===3?new THREE.IcosahedronGeometry(1,1):new THREE.BoxGeometry(1,1,1),seatMat,[seats,backs,people,heads][k],true);if(dm){dm.name=nm;dm.userData.worldDetail=true;}});
   }
   NR.worldMicroMaps=surface;
   NR.resetWorldDetailCache=function(){

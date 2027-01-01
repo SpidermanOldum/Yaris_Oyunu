@@ -10,6 +10,9 @@
   <meta name="description" content="NİTRO ROTASI — dinamik gündüz-gece, hava durumu, vites, lastik tutuşu, süspansiyon, yakıt, araç hasarı ve tepkili trafik içeren 3B yarış ve açık dünya oyunu.">
   <title>NİTRO ROTASI — 3B Yarış Oyunu</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b1224'/%3E%3Cpath d='M10 44 26 16h10L20 44z' fill='%23ff6a1a'/%3E%3Cpath d='M28 44 44 16h10L38 44z' fill='%23ffb347'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="assets/fonts/anybody/font.css">
+  <link rel="stylesheet" href="assets/fonts/instrument-sans/font.css">
+  <link rel="stylesheet" href="assets/brand/sign.css">
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/pc.css">
 </head>
@@ -19,6 +22,7 @@
 
   <!-- ============ HUD ============ -->
   <div id="hud">
+    <div id="fps-counter" aria-hidden="true"></div>
     <div class="hud-left">
       <div id="open-hud" class="panel">
         <div class="oh-row"><span class="oh-k">YILDIZ</span><span class="oh-v"><span id="oh-stars">0</span><span id="oh-stars-total" class="oh-total">/30</span></span></div>
@@ -34,6 +38,11 @@
           <div class="lap-label">TUR</div>
           <div class="lap-big"><span id="lap-num">1</span><span id="lap-total">/3</span></div>
         </div>
+      </div>
+      <div id="ta-panel" class="panel">
+        <div class="ta-row"><span class="ta-label">HAYALET</span><span class="ta-time" id="ta-ghost">YOK</span></div>
+        <div class="ta-delta" id="ta-delta">--</div>
+        <div class="ta-sub" id="ta-sub">İlk tur sonunda kaydedilir</div>
       </div>
       <div id="leaderboard" class="panel"></div>
     </div>
@@ -56,6 +65,9 @@
       <button id="btn-fs" class="icon-btn touch-only fs-only" type="button" aria-label="Tam ekran" title="Tam ekran">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
+      <button id="btn-photo-hud" class="icon-btn" type="button" aria-label="Fotoğraf modu" title="Fotoğraf modu (F)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5.5 7.9 7.5H5.5A2.5 2.5 0 0 0 3 10v7.5A2.5 2.5 0 0 0 5.5 20h13a2.5 2.5 0 0 0 2.5-2.5V10a2.5 2.5 0 0 0-2.5-2.5h-2.4L15 5.5H9Zm3 4.3a4.2 4.2 0 1 1 0 8.4 4.2 4.2 0 0 1 0-8.4Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+      </button>
       <button id="btn-mute" class="icon-btn" type="button" aria-label="Sesi kapat" title="Ses (M)">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="wave" d="M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="mute-x" d="M16 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
       </button>
@@ -71,7 +83,7 @@
 
     <div class="hud-bottom-right">
       <div id="nitro" class="nitro">
-        <div class="nitro-head"><span class="nitro-label">NİTRO</span><span class="nitro-hint">SHIFT ile bas</span></div>
+        <div class="nitro-head"><span class="nitro-label">NİTRO</span><span class="nitro-hint">Shift</span></div>
         <div class="nitro-track"><div id="nitro-fill"></div></div>
       </div>
       <div id="vehicle-status" aria-live="off"></div>
@@ -90,6 +102,12 @@
       TERS YÖN!
     </div>
     <div id="cam-pill"><span class="cam-prefix">KAMERA</span><span id="cam-name">Takip</span></div>
+    <div id="drift-hud" aria-hidden="true">
+      <div class="drift-tag">DRİFT</div>
+      <div class="drift-score-row"><span id="drift-score">0</span><span id="drift-mult">x1</span></div>
+      <div class="drift-bar"><i id="drift-bar-fill"></i></div>
+    </div>
+    <div id="drift-bank" role="status" aria-live="polite"></div>
     <div id="countdown"></div>
     <div id="center-msg"><div id="msg-title"></div><div id="msg-sub"></div></div>
   </div>
@@ -123,17 +141,22 @@
   <section id="screen-menu" class="screen menu-screen active" aria-label="Sürüş merkezi">
     <div class="menu-content">
       <header class="brand-header">
-        <div class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 40 40"><path d="M4 29 17 10h7L11 29Zm13 0 13-19h7L24 29Z" fill="currentColor"/></svg>
+        <div class="brand-sign-wrap">
+          <span class="ts-sign brand-wordmark" data-ts-min="7" data-ts-pressure>
+            <span class="ts-sign-name">NİTRO ROTASI</span>
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 694.08 122" preserveAspectRatio="xMinYMid meet" width="0" height="0" aria-hidden="true" focusable="false" class="ts-sign-wide"><g fill="currentColor" fill-rule="evenodd"><g transform="matrix(1 0 -0.165 1 25 20)"><g transform="translate(0 0)"><path d="M0 0H23L44 51V0H65V100H43L21 47V100H0Z"/></g><g transform="translate(70.1 0)"><path d="M0 0H24V100H0Z"/><path fill="#f06428" d="M0 -20H24V-4H0Z"/></g><g transform="translate(97.9 0)"><path d="M0 0H62V20H43V100H19V20H0Z"/></g><g transform="translate(163.7 0)"><path d="M0 0H49L62 13V46L50 58L65 100H40L28 62H24V100H0Z M24 18V44H34L39 39V23L34 18Z"/></g><g transform="translate(229.5 0)"><path d="M0 13L13 0H51L64 13V87L51 100H13L0 87Z M24 23V77L28 81H36L40 77V23L36 19H28Z"/></g><g transform="translate(319.5 0)"><path d="M0 0H49L62 13V46L50 58L65 100H40L28 62H24V100H0Z M24 18V44H34L39 39V23L34 18Z"/></g><g transform="translate(385.3 0)"><path d="M0 13L13 0H51L64 13V87L51 100H13L0 87Z M24 23V77L28 81H36L40 77V23L36 19H28Z"/></g><g transform="translate(453.1 0)"><path d="M0 0H62V20H43V100H19V20H0Z"/></g><g transform="translate(506.92 0)"><path d="M0 100L15 0H50L65 100H42L40 82H25L23 100Z M27 63H38L33 17Z"/></g><g transform="translate(573.78 0)"><path d="M0 13L13 0H49L62 13V33H39V22L35 18H27L23 22V31L62 59V87L49 100H13L0 87V65H23V78L27 82H35L39 78V69L0 40Z"/></g><g transform="translate(639.58 0)"><path d="M0 0H24V100H0Z"/></g></g></g></svg>
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 374.58 228" preserveAspectRatio="xMinYMid meet" width="0" height="0" aria-hidden="true" focusable="false" class="ts-sign-narrow"><g fill="currentColor" fill-rule="evenodd"><g transform="matrix(1 0 -0.165 1 42 20)"><g transform="translate(0 0)"><path d="M0 0H23L44 51V0H65V100H43L21 47V100H0Z"/></g><g transform="translate(70.1 0)"><path d="M0 0H24V100H0Z"/><path fill="#f06428" d="M0 -20H24V-4H0Z"/></g><g transform="translate(97.9 0)"><path d="M0 0H62V20H43V100H19V20H0Z"/></g><g transform="translate(163.7 0)"><path d="M0 0H49L62 13V46L50 58L65 100H40L28 62H24V100H0Z M24 18V44H34L39 39V23L34 18Z"/></g><g transform="translate(229.5 0)"><path d="M0 13L13 0H51L64 13V87L51 100H13L0 87Z M24 23V77L28 81H36L40 77V23L36 19H28Z"/></g></g><g transform="matrix(1 0 -0.165 1 25 126)"><g transform="translate(0 0)"><path d="M0 0H49L62 13V46L50 58L65 100H40L28 62H24V100H0Z M24 18V44H34L39 39V23L34 18Z"/></g><g transform="translate(65.8 0)"><path d="M0 13L13 0H51L64 13V87L51 100H13L0 87Z M24 23V77L28 81H36L40 77V23L36 19H28Z"/></g><g transform="translate(133.6 0)"><path d="M0 0H62V20H43V100H19V20H0Z"/></g><g transform="translate(187.42 0)"><path d="M0 100L15 0H50L65 100H42L40 82H25L23 100Z M27 63H38L33 17Z"/></g><g transform="translate(254.28 0)"><path d="M0 13L13 0H49L62 13V33H39V22L35 18H27L23 22V31L62 59V87L49 100H13L0 87V65H23V78L27 82H35L39 78V69L0 40Z"/></g><g transform="translate(320.08 0)"><path d="M0 0H24V100H0Z"/></g></g></g></svg>
+          </span>
         </div>
-        <div class="brand-name"><strong>NİTRO ROTASI</strong><span>MOTORSPORT</span></div>
-        <span class="brand-version">PC / V20</span>
+        <div class="brand-meta">
+          <span class="brand-sub">Motorsport · Açık Dünya · 3B</span>
+          <span class="brand-credits" data-credits>1.500 CR</span>
+          <span class="brand-version" title="V33 Kariyer, Garaj, Polis, GPS ve Fotoğraf Modu">V33</span>
+        </div>
       </header>
 
       <div class="menu-brand">
-        <div class="kicker"><span class="k-dot"></span> SÜRÜŞ MERKEZİ</div>
-        <h1 class="menu-heading">Yola çık.</h1>
-        <p class="tagline">Sürüş modunu ve aracını seç, rotanı belirle.</p>
+        <p class="tagline">Mod, araç ve rotayı seç; hemen piste ya da açık dünyaya çık.</p>
       </div>
 
       <div class="menu-options">
@@ -141,6 +164,7 @@
           <div class="opt-label">OYUN MODU</div>
           <div class="chips segmented" role="group" aria-label="Oyun modu">
             <button class="chip active" type="button" data-play="race">YARIŞ</button>
+            <button class="chip" type="button" data-play="time">ZAMANA KARŞI</button>
             <button class="chip" type="button" data-play="open">AÇIK DÜNYA</button>
           </div>
         </div>
@@ -164,9 +188,18 @@
             </select>
           </div>
         </div>
+        <div id="car-spec" class="car-spec" aria-live="polite">
+          <div class="cs-top"><span class="cs-name" id="cs-name">Ateş GT</span><span class="cs-type" id="cs-type">Hiper spor</span></div>
+          <p class="cs-desc" id="cs-desc"></p>
+          <div class="cs-bars">
+            <div class="cs-bar"><span>HIZ</span><i><b id="cs-speed"></b></i></div>
+            <div class="cs-bar"><span>HIZL.</span><i><b id="cs-accel"></b></i></div>
+            <div class="cs-bar"><span>TUTUŞ</span><i><b id="cs-grip"></b></i></div>
+          </div>
+        </div>
         <p id="map-info" class="map-info" aria-live="polite"></p>
         <div class="race-settings race-only">
-          <div class="opt-row">
+          <div class="opt-row diff-row">
             <div class="opt-label">ZORLUK</div>
             <div class="chips segmented" role="group" aria-label="Zorluk seviyesi">
               <button class="chip" type="button" data-diff="easy">KOLAY</button>
@@ -183,10 +216,14 @@
             </div>
           </div>
         </div>
-        <button id="btn-start" class="btn-primary" type="button">
-          <span id="btn-start-label">YARIŞA BAŞLA</span>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-7-7 7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </button>
+        <div class="menu-cta-row">
+          <button id="btn-start" class="ts-button-start btn-primary" type="button">
+            <span id="btn-start-label">YARIŞA BAŞLA</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-7-7 7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <button id="btn-garage-menu" class="ts-button-play btn-ghost" type="button"><span>Garaj</span></button>
+          <button id="btn-settings-menu" class="ts-button-play btn-ghost" type="button"><span>Ayarlar</span></button>
+        </div>
         <button id="btn-fs-menu" class="btn-ghost touch-only fs-only" type="button">TAM EKRANDA OYNA</button>
         <div class="records" id="menu-records"></div>
       </div>
@@ -220,12 +257,14 @@
             <div class="mc-item"><span class="keys"><kbd>Boşluk</kbd></span><span>El freni</span></div>
             <div class="mc-item"><span class="keys"><kbd>Shift</kbd></span><span>Nitro</span></div>
             <div class="mc-item"><span class="keys"><kbd>R</kbd><kbd>C</kbd><kbd>P</kbd><kbd>M</kbd></span><span>Yol · Kamera · Duraklat · Ses</span></div>
+            <div class="mc-item"><span class="keys"><kbd>G</kbd><kbd>Enter</kbd></span><span>Hayalet · Başlat</span></div>
           </div>
           <div class="mc-grid mc-touch">
             <div class="mc-item"><span class="keys"><kbd>◀</kbd><kbd>▶</kbd></span><span>Direksiyon</span></div>
             <div class="mc-item"><span class="keys"><kbd>GAZ</kbd><kbd>FREN</kbd></span><span>Hızlan / Geri</span></div>
             <div class="mc-item"><span class="keys"><kbd>DRİFT</kbd><kbd>NİTRO</kbd></span><span>El freni / Nitro</span></div>
           </div>
+          <div class="mc-pad" id="pad-status">Gamepad: bağlı değil — kol takınca otomatik tanınır (sol çubuk direksiyon, RT gaz, LT fren, A/RB nitro, X/LB el freni, Y yol, B kamera, Start duraklat).</div>
         </div>
       </details>
       <details class="menu-details credits-details">
@@ -233,10 +272,8 @@
         <div class="menu-foot menu-credits">Araç modelleri: “CarConcept” © 2024 Darmstadt Graphics Group GmbH, Eric Chadwick (CC BY 4.0) • “1950s Toy Car” Guido Odendahl, Eric Chadwick (CC0) • Gökyüzü: “Kloppenheim 06 (Pure Sky)” Greg Zaal, Jarod Guest — Poly Haven (CC0).</div>
       </details>
     </div>
-    <div class="showcase-top" aria-hidden="true"><span class="live-dot"></span> CANLI SAHNE</div>
     <div class="showcase-caption" aria-hidden="true">
-      <div class="showcase-rule"></div>
-      <span class="showcase-label">ROTA ÖNİZLEMESİ</span>
+      <span class="showcase-label">Seçili rota</span>
       <strong id="showcase-name">Gün Batımı Pisti</strong>
       <span id="showcase-car">Ateş GT · Hiper spor</span>
     </div>
@@ -246,42 +283,215 @@
   <!-- ============ Duraklatma ============ -->
   <section id="screen-pause" class="screen dim">
     <div class="modal panel">
-      <div class="kicker">MOLA</div>
-      <h2>DURAKLATILDI</h2>
-      <p class="modal-sub">Nefeslen, lastikleri soğut. Yolculuk seni bekliyor.</p>
+      <h2>Duraklatıldı</h2>
+      <p class="modal-sub">Sürüş bekliyor. Hazır olduğunda devam et.</p>
       <div class="modal-btns">
-        <button id="btn-resume" class="btn-primary" type="button">DEVAM ET</button>
-        <button id="btn-restart-pause" class="btn-ghost" type="button">YENİDEN BAŞLAT</button>
-        <button id="btn-menu-pause" class="btn-ghost" type="button">ANA MENÜ</button>
+        <button id="btn-resume" class="ts-button-start btn-primary" type="button">Devam Et</button>
+        <button id="btn-garage-pause" class="btn-ghost" type="button">Garaj</button>
+        <button id="btn-photo-pause" class="btn-ghost" type="button">Fotoğraf Modu</button>
+        <button id="btn-settings-pause" class="btn-ghost" type="button">Ayarlar</button>
+        <button id="btn-restart-pause" class="btn-ghost" type="button">Yeniden Başlat</button>
+        <button id="btn-menu-pause" class="btn-ghost" type="button">Ana Menü</button>
       </div>
-      <div class="modal-hint"><span class="kb-hint">Esc / P ile devam et • Boşluk ile de devam edebilirsin</span><span class="touch-hint">Devam etmek için DEVAM ET'e dokun</span></div>
+      <div class="modal-hint"><span class="kb-hint">Esc / P veya Boşluk ile devam et</span><span class="touch-hint">Devam etmek için Devam Et'e dokun</span></div>
     </div>
   </section>
 
   <!-- ============ Sonuçlar ============ -->
   <section id="screen-results" class="screen dim" role="dialog" aria-modal="true" aria-labelledby="results-title">
     <div class="modal results-panel panel">
-      <div class="kicker">YARIŞ SONU</div>
+      <div class="kicker" id="res-kicker">YARIŞ SONU</div>
       <h2 id="results-title">ŞAMPİYON!</h2>
       <p id="results-sub" class="modal-sub"></p>
+      <div id="res-badges" class="res-badges"></div>
       <div class="result-stats">
-        <div class="rstat"><span class="rs-k">SIRA</span><span class="rs-v" id="res-pos">1.</span></div>
-        <div class="rstat"><span class="rs-k">TOPLAM SÜRE</span><span class="rs-v" id="res-time">00:00.000</span></div>
-        <div class="rstat"><span class="rs-k">EN İYİ TURUN</span><span class="rs-v" id="res-best">00:00.000</span></div>
-        <div class="rstat"><span class="rs-k">EN HIZLI TUR</span><span class="rs-v small" id="res-fastest">--</span></div>
+        <div class="rstat rstat-pos"><span class="rs-k">SIRA</span><span class="rs-v" id="res-pos">1.</span></div>
+        <div class="rstat"><span class="rs-k" id="res-k-time">TOPLAM SÜRE</span><span class="rs-v" id="res-time">00:00.000</span></div>
+        <div class="rstat"><span class="rs-k" id="res-k-best">EN İYİ TURUN</span><span class="rs-v" id="res-best">00:00.000</span></div>
+        <div class="rstat"><span class="rs-k" id="res-k-fastest">EN HIZLI TUR</span><span class="rs-v small" id="res-fastest">--</span></div>
       </div>
+      <div id="res-laps" class="res-laps"></div>
       <div id="results-list" class="results-list"></div>
       <div class="modal-btns row">
-        <button id="btn-restart" class="btn-primary" type="button">TEKRAR OYNA</button>
+        <button id="btn-restart" class="ts-button-start btn-primary" type="button">TEKRAR OYNA</button>
         <button id="btn-menu" class="btn-ghost" type="button">ANA MENÜYE DÖN</button>
       </div>
     </div>
   </section>
 
+  <!-- ============ Ayarlar ============ -->
+  <section id="screen-settings" class="screen dim settings-screen" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div class="modal panel settings-panel">
+      <div class="settings-head">
+        <div>
+          <h2 id="settings-title">Ayarlar</h2>
+        </div>
+        <button id="btn-settings-close" class="btn-ghost" type="button">Kapat</button>
+      </div>
+      <p class="settings-note">Değişiklikler anında uygulanır ve kaydedilir. Masaüstünde varsayılan tüm grafikler açıktır (1920×1080).</p>
+      <div class="set-presets" role="group" aria-label="Grafik ön ayarı">
+        <button class="chip" type="button" data-preset="full">TAM KALİTE</button>
+        <button class="chip" type="button" data-preset="balanced">DENGELİ</button>
+        <button class="chip" type="button" data-preset="perf">PERFORMANS</button>
+        <span id="set-preset-hint" class="set-preset-hint">Özel ayarlar</span>
+      </div>
+      <div class="set-cols">
+        <div class="set-col">
+          <h3>GÖRÜNTÜ</h3>
+          <div class="set-row">
+            <div class="set-label"><b>Çözünürlük ölçeği</b><small id="set-res-info">1920×1080</small></div>
+            <select class="world-select" data-gfx="res" aria-label="Çözünürlük ölçeği">
+              <option value="1">%100</option>
+              <option value="0.85">%85</option>
+              <option value="0.75">%75</option>
+              <option value="0.65">%65</option>
+              <option value="0.55">%55</option>
+              <option value="0.45">%45</option>
+              <option value="0.35">%35</option>
+            </select>
+          </div>
+          <label class="set-row set-toggle"><span class="set-label"><b>HDR / AgX hattı</b><small>Kapatınca doğrudan ACES çizimi</small></span><input type="checkbox" data-gfx="hdr"></label>
+          <label class="set-row set-toggle"><span class="set-label"><b>Post efektler</b><small>Bloom, AO, SSR, TAA, ışın, hareket bulanıklığı ana anahtarı</small></span><input type="checkbox" data-gfx="post"></label>
+          <label class="set-row set-toggle"><span class="set-label"><b>Ortam kapanması (AO)</b></span><input type="checkbox" data-gfx="ao"></label>
+          <label class="set-row set-toggle"><span class="set-label"><b>Ekran yansımaları (SSR)</b><small>Islak zemin yansımaları</small></span><input type="checkbox" data-gfx="ssr"></label>
+          <label class="set-row set-toggle"><span class="set-label"><b>Kenar yumuşatma (TAA)</b></span><input type="checkbox" data-gfx="taa"></label>
+          <label class="set-row set-toggle"><span class="set-label"><b>Bloom</b></span><input type="checkbox" data-gfx="bloom"></label>
+          <label class="set-row set-toggle"><span class="set-label"><b>Güneş ışınları</b></span><input type="checkbox" data-gfx="rays"></label>
+          <label class="set-row set-toggle"><span class="set-label"><b>Hareket bulanıklığı</b></span><input type="checkbox" data-gfx="mb"></label>
+          <label class="set-row set-toggle"><span class="set-label"><b>Gölgeler</b><small>Güneş gölge haritası</small></span><input type="checkbox" data-gfx="shadows"></label>
+          <div class="set-row">
+            <div class="set-label"><b>Gölge çözünürlüğü</b></div>
+            <select class="world-select" data-gfx="shadowRes" aria-label="Gölge çözünürlüğü">
+              <option value="512">512 · Düşük</option>
+              <option value="1024">1024 · Orta</option>
+              <option value="2048">2048 · Yüksek</option>
+              <option value="4096">4096 · Ultra</option>
+            </select>
+          </div>
+          <div class="set-row">
+            <div class="set-label"><b>Gölge güncellemesi</b></div>
+            <select class="world-select" data-gfx="shadowFreq" aria-label="Gölge güncelleme sıklığı">
+              <option value="1">Her kare</option>
+              <option value="2">2 karede bir</option>
+              <option value="3">3 karede bir</option>
+              <option value="6">6 karede bir</option>
+              <option value="12">12 karede bir</option>
+            </select>
+          </div>
+          <div class="set-row">
+            <div class="set-label"><b>Görüş mesafesi</b><small>Sis ve çizim mesafesi</small></div>
+            <div class="set-range"><input type="range" min="0.5" max="1" step="0.05" data-gfx="viewDist" aria-label="Görüş mesafesi"><output data-out="viewDist">%100</output></div>
+          </div>
+          <label class="set-row set-toggle"><span class="set-label"><b>Çim ve süs detayları</b><small>Çim tutamları, lastik bariyerler, seyirci detayları</small></span><input type="checkbox" data-gfx="grass"></label>
+          <label class="set-row set-toggle"><span class="set-label"><b>Araç yansımaları</b><small>Dinamik küp yansıma</small></span><input type="checkbox" data-gfx="reflect"></label>
+          <label class="set-row set-toggle"><span class="set-label"><b>Hafif araç detayı</b><small>İç mekan/döşeme parçalarını gizler</small></span><input type="checkbox" data-gfx="liteCar"></label>
+          <div class="set-row">
+            <div class="set-label"><b>Doku anizotropisi</b><small>Eğik yüzeylerde doku netliği</small></div>
+            <select class="world-select" data-gfx="aniso" aria-label="Anizotropi">
+              <option value="4">4×</option>
+              <option value="8">8×</option>
+              <option value="16">16×</option>
+            </select>
+          </div>
+          <label class="set-row set-toggle"><span class="set-label"><b>FPS sayacı</b></span><input type="checkbox" data-gfx="showFps"></label>
+          <div class="set-row">
+            <div class="set-label"><b>Otomatik FPS hedefi</b><small>Düşük FPS'te çözünürlük ve lambaları kısar</small></div>
+            <select class="world-select" data-gfx="autoFps" aria-label="Otomatik FPS hedefi">
+              <option value="0">Kapalı</option>
+              <option value="30">30 FPS</option>
+              <option value="60">60 FPS</option>
+            </select>
+          </div>
+          <div class="set-row">
+            <div class="set-label"><b>Dinamik sokak lambası</b><small>Yakındaki gerçek ışık sayısı</small></div>
+            <select class="world-select" data-gfx="lampBudget" aria-label="Dinamik sokak lambası bütçesi">
+              <option value="0">Kapalı (en hızlı)</option>
+              <option value="2">2 lamba</option>
+              <option value="4">4 lamba</option>
+              <option value="8">8 lamba (tam)</option>
+            </select>
+          </div>
+          <button id="btn-fs-settings" class="btn-ghost set-fs" type="button">TAM EKRAN</button>
+        </div>
+        <div class="set-col">
+          <h3>OYUN</h3>
+          <div class="set-row">
+            <div class="set-label"><b>Zorluk</b></div>
+            <select class="world-select" data-game="difficulty" aria-label="Zorluk">
+              <option value="easy">Kolay</option>
+              <option value="normal">Normal</option>
+              <option value="hard">Zor</option>
+            </select>
+          </div>
+          <div class="set-row">
+            <div class="set-label"><b>Tur sayısı</b><small>Sonraki yarış için</small></div>
+            <select class="world-select" data-game="laps" aria-label="Tur sayısı">
+              <option value="2">2 tur</option>
+              <option value="3">3 tur</option>
+              <option value="5">5 tur</option>
+            </select>
+          </div>
+          <div class="set-row">
+            <div class="set-label"><b>Kamera görüş açısı</b><small>FOV</small></div>
+            <div class="set-range"><input type="range" min="50" max="90" step="1" data-gfx="fov" aria-label="Kamera görüş açısı"><output data-out="fov">62°</output></div>
+          </div>
+          <label class="set-row set-toggle"><span class="set-label"><b>Kamera sarsıntısı</b><small>Çarpışma ve nitro sarsıntısı</small></span><input type="checkbox" data-gfx="shake"></label>
+          <h3>SES</h3>
+          <div class="set-row">
+            <div class="set-label"><b>Ana ses düzeyi</b></div>
+            <div class="set-range"><input type="range" min="0" max="1" step="0.05" data-game="volume" aria-label="Ana ses düzeyi"><output data-out="volume">%50</output></div>
+          </div>
+          <label class="set-row set-toggle"><span class="set-label"><b>Sessiz</b><small>M tuşuyla aynı</small></span><input type="checkbox" data-game="muted"></label>
+          <div class="set-help">
+            <b>İpucu:</b> Performans düşükse önce <i>Çözünürlük %75</i>, <i>Gölge 1024</i> ve <i>Post efektler</i> anahtarını deneyin; isterseniz tek tıkla <i>DENGELİ</i> veya <i>PERFORMANS</i> ön ayarını seçin.
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ Garaj & Özelleştirme ============ -->
+  <section id="screen-garage" class="screen dim garage-screen" role="dialog" aria-modal="true" aria-labelledby="garage-title">
+    <div class="modal panel garage-panel">
+      <div class="settings-head">
+        <div>
+          <h2 id="garage-title">Garaj</h2>
+          <p class="modal-sub">Kazandığın kredilerle gövde boyası, nitro alevi ve far rengini değiştir.</p>
+        </div>
+        <div class="garage-head-right">
+          <span class="garage-credits" data-credits>1.500 CR</span>
+          <button id="btn-garage-close" class="btn-ghost" type="button">Kapat</button>
+        </div>
+      </div>
+      <div class="garage-body">
+        <div class="garage-group"><h3>Gövde Boyası</h3><div id="garage-paints" class="g-grid"></div></div>
+        <div class="garage-group"><h3>Nitro Alev Rengi</h3><div id="garage-nitros" class="g-grid"></div></div>
+        <div class="garage-group"><h3>Far Rengi</h3><div id="garage-lights" class="g-grid"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ Fotoğraf Modu Kontrol Çubuğu ============ -->
+  <div id="photo-bar" aria-label="Fotoğraf modu kontrolleri">
+    <label class="pm-ctrl"><span>Saat</span><input id="pm-hour" type="range" min="0" max="23.9" step="0.1" value="17.2"><output id="pm-hour-out">17:12</output></label>
+    <label class="pm-ctrl"><span>Hava</span><select id="pm-weather"><option value="clear">Açık</option><option value="rain">Yağmur</option><option value="storm">Fırtına</option><option value="snow">Kar</option></select></label>
+    <label class="pm-ctrl"><span>FOV</span><input id="pm-fov" type="range" min="30" max="95" step="1" value="48"><output id="pm-fov-out">48°</output></label>
+    <div class="pm-actions">
+      <button id="pm-ui" type="button" class="btn-ghost">Arayüzü Gizle (H)</button>
+      <button id="pm-shot" type="button" class="ts-button-start">PNG Kaydet</button>
+      <button id="pm-exit" type="button" class="btn-ghost">Çık (Esc)</button>
+    </div>
+  </div>
+
   <!-- ============ Yükleniyor ============ -->
   <div id="loading">
     <div class="loading-inner">
-      <div class="loading-logo">NİTRO <span>ROTASI</span></div>
+      <div class="loading-sign-wrap">
+        <span class="ts-sign brand-wordmark" data-ts-min="7">
+          <span class="ts-sign-name">NİTRO ROTASI</span>
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 694.08 122" preserveAspectRatio="xMinYMid meet" width="0" height="0" aria-hidden="true" focusable="false" class="ts-sign-wide"><g fill="currentColor" fill-rule="evenodd"><g transform="matrix(1 0 -0.165 1 25 20)"><g transform="translate(0 0)"><path d="M0 0H23L44 51V0H65V100H43L21 47V100H0Z"/></g><g transform="translate(70.1 0)"><path d="M0 0H24V100H0Z"/><path fill="#f06428" d="M0 -20H24V-4H0Z"/></g><g transform="translate(97.9 0)"><path d="M0 0H62V20H43V100H19V20H0Z"/></g><g transform="translate(163.7 0)"><path d="M0 0H49L62 13V46L50 58L65 100H40L28 62H24V100H0Z M24 18V44H34L39 39V23L34 18Z"/></g><g transform="translate(229.5 0)"><path d="M0 13L13 0H51L64 13V87L51 100H13L0 87Z M24 23V77L28 81H36L40 77V23L36 19H28Z"/></g><g transform="translate(319.5 0)"><path d="M0 0H49L62 13V46L50 58L65 100H40L28 62H24V100H0Z M24 18V44H34L39 39V23L34 18Z"/></g><g transform="translate(385.3 0)"><path d="M0 13L13 0H51L64 13V87L51 100H13L0 87Z M24 23V77L28 81H36L40 77V23L36 19H28Z"/></g><g transform="translate(453.1 0)"><path d="M0 0H62V20H43V100H19V20H0Z"/></g><g transform="translate(506.92 0)"><path d="M0 100L15 0H50L65 100H42L40 82H25L23 100Z M27 63H38L33 17Z"/></g><g transform="translate(573.78 0)"><path d="M0 13L13 0H49L62 13V33H39V22L35 18H27L23 22V31L62 59V87L49 100H13L0 87V65H23V78L27 82H35L39 78V69L0 40Z"/></g><g transform="translate(639.58 0)"><path d="M0 0H24V100H0Z"/></g></g></g></svg>
+        </span>
+      </div>
       <div class="spinner"></div>
       <div id="loading-status">Motor ısıtılıyor…</div>
     </div>
@@ -295,6 +505,7 @@
 
   <script src="vendor/three.min.js"></script>
   <script src="vendor/three-addons.min.js"></script>
+  <script src="vendor/three-addons2.min.js"></script>
   <script src="js/config.js"></script>
   <script src="js/worlds.js"></script>
   <script src="js/utils.js"></script>
@@ -315,11 +526,13 @@
   <script src="js/assets.js"></script>
   <script src="js/glbcar.js"></script>
   <script src="js/carlights.js"></script>
+  <script src="js/nitrofx.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/effects.js"></script>
   <script src="js/smoke.js"></script>
   <script src="js/hud.js"></script>
   <script src="js/openworld.js"></script>
+  <script src="js/openworld-live.js"></script>
   <script src="js/vehiclephysics.js"></script>
   <script src="js/environment.js"></script>
   <script src="js/aaa.js"></script>
@@ -335,9 +548,16 @@
 <script src="js/motionblur.js"></script>
 <script src="js/visual-realism.js"></script>
 <script src="js/world-dressing.js"></script>
+<script src="js/road-realism.js"></script>
+<script src="js/quality-lighting.js"></script>
+  <script src="js/gamepad.js"></script>
+  <script src="js/settings.js"></script>
+  <script src="js/garage.js"></script>
+  <script src="js/photomode.js"></script>
   <script src="js/game.js"></script>
   <script src="js/interface.js"></script>
   <script src="js/main.js"></script>
+  <script defer src="assets/brand/sign.js"></script>
 </body>
 </html>
 

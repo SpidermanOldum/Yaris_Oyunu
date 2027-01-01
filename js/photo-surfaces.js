@@ -2,18 +2,35 @@
 (function () {
   'use strict';
   const cache = new Map(), originals = new WeakMap(), loader = new THREE.TextureLoader();
-  let lastScene = null, lastProfile = '';
+  let lastScene = null, lastProfile = '', ktx2 = null, ktx2Ready = false;
+  function setupKtx2(renderer) {
+    if (ktx2Ready) return ktx2;
+    ktx2Ready = true;
+    if (!THREE.KTX2Loader || !renderer) return null;
+    try {
+      ktx2 = new THREE.KTX2Loader();
+      ktx2.setTranscoderPath('vendor/basis/');
+      ktx2.detectSupport(renderer);
+    } catch (e) { console.warn('KTX2 yükleyici kurulamadı, JPG kullanılacak', e); ktx2 = null; }
+    return ktx2;
+  }
   function loadSet(id, resolution) {
     const key = id + '-' + resolution;
     if (!cache.has(key)) {
       cache.set(key, Promise.all(['color', 'normal', 'rough'].map(function (channel) {
+        const base = 'assets/pbr/' + id + '-' + channel + '-' + resolution;
+        function prepare(t) {
+          t.colorSpace = channel === 'color' ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+          t.wrapS = t.wrapT = THREE.RepeatWrapping;
+          t.anisotropy = Math.min(8, NR.maxAniso || 4);
+          return t;
+        }
         return new Promise(function (resolve, reject) {
-          loader.load('assets/pbr/' + id + '-' + channel + '-' + resolution + '.jpg', function (t) {
-            t.colorSpace = channel === 'color' ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-            t.wrapS = t.wrapT = THREE.RepeatWrapping;
-            t.anisotropy = Math.min(8, NR.maxAniso || 4);
-            resolve(t);
-          }, undefined, reject);
+          function viaJpg() {
+            loader.load(base + '.jpg', function (t) { resolve(prepare(t)); }, undefined, reject);
+          }
+          if (ktx2) ktx2.load(base + '.ktx2', function (t) { resolve(prepare(t)); }, undefined, viaJpg);
+          else viaJpg();
         });
       })).then(function (a) { return { color: a[0], normal: a[1], rough: a[2] }; }));
     }
@@ -45,13 +62,20 @@
     });
     return originals.get(m);
   }
-  function road(m, set, u, v, paint, wet) {
+  function road(m, set, u, v, paint, wet, dirt) {
     const old = original(m);
     maps(m, set, u, v, 0.55); m.color.setHex(0xffffff);
     m.userData.asph = true;
+    const RW = NR.RoadWeather || (NR.RoadWeather = { wet: wet, rain: { value: 0 }, time: { value: 0 } });
     m.onBeforeCompile = function (s) {
-      s.uniforms.photoWet = wet;
-      s.fragmentShader = 'uniform float photoWet;\n' + s.fragmentShader.replace('#include <map_fragment>', [
+      s.uniforms.photoWet = RW.wet;
+      s.uniforms.photoRain = RW.rain;
+      s.uniforms.photoTime = RW.time;
+      s.uniforms.photoRoadRepeat = {value:u};
+      s.uniforms.photoDirt = {value:dirt ? 1 : 0};
+      s.vertexShader = 'varying vec3 vRoadWorld;\n' + s.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\nvRoadWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      s.fragmentShader = 'uniform float photoWet, photoRoadRepeat, photoDirt, photoRain, photoTime;\nvarying vec3 vRoadWorld;\n' + s.fragmentShader.replace('#include <map_fragment>', [
         'vec4 roadA = texture2D(map, vMapUv);',
         'vec4 roadB = texture2D(map, vMapUv + vec2(0.37, 0.61));',
         'float roadBlend = smoothstep(-0.5, 0.5, sin(vMapUv.y * 0.73 + sin(vMapUv.x * 0.51)) * cos(vMapUv.x * 0.47 - vMapUv.y * 0.23));',
@@ -75,8 +99,42 @@
         ].join('\n'));
       }
       s.fragmentShader = s.fragmentShader
-        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(1.0, 0.74, photoWet);')
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= mix(1.0, 0.52, photoWet);');
+        .replace('#include <color_fragment>', [
+          '#include <color_fragment>',
+          'float roadX = vMapUv.x / photoRoadRepeat;',
+          'float roadS = vMapUv.y * 3.0;',
+          'float wander = sin(roadS * 0.14) * 0.008 + sin(roadS * 0.39) * 0.003;',
+          'float laneX = fract((roadX + wander) * 2.0);',
+          'float wheel = min(abs(laneX - 0.29), abs(laneX - 0.71));',
+          'float roadWear = (1.0 - smoothstep(0.035, 0.105, wheel)) *',
+          '  (0.66 + 0.20 * sin(roadS * 0.37) + 0.14 * sin(roadS * 0.91));',
+          'float edgeDust = smoothstep(0.79, 0.99, abs(roadX * 2.0 - 1.0));',
+          'diffuseColor.rgb *= 1.0 - roadWear * mix(0.09, 0.25, photoDirt);',
+          'diffuseColor.rgb *= mix(vec3(1.0), vec3(1.18, 1.10, 0.98), edgeDust * mix(0.35, 0.8, photoDirt));',
+          // Birikinti (puddle) maskesi: dünya koordinatında yumuşak gürültü; yalnızca zemin iyice ıslakken oluşur
+          'float pn = sin(vRoadWorld.x * 0.31 + sin(vRoadWorld.z * 0.17) * 1.8) * cos(vRoadWorld.z * 0.27 + sin(vRoadWorld.x * 0.21) * 1.5) * 0.6',
+          '  + sin(vRoadWorld.z * 0.83 + vRoadWorld.x * 0.41) * 0.25 + sin(vRoadWorld.x * 1.7 - vRoadWorld.z * 1.3) * 0.12;',
+          'float puddleMask = smoothstep(0.5, 0.9, photoWet) * smoothstep(0.08, 0.34, pn);',
+          'diffuseColor.rgb *= mix(1.0, mix(0.72, 0.58, puddleMask), photoWet);'
+        ].join('\n'))
+        .replace('#include <roughnessmap_fragment>', [
+          '#include <roughnessmap_fragment>',
+          // Islak asfalt: nemli yüzey 0.3-0.5, birikintide ayna parlaklığı 0.05-0.15 (SSR/boyama vurguları okunur olur)
+          'float wetMix = mix(mix(1.0, 0.42, photoWet), 0.065, puddleMask);',
+          'roughnessFactor = clamp(roughnessFactor * wetMix * (1.0 - roadWear * mix(0.06, 0.18, photoDirt)), 0.04, 1.0);'
+        ].join('\n'))
+        .replace('#include <normal_fragment_maps>', [
+          '#include <normal_fragment_maps>',
+          // Birikintide normal düzleştirilir; yağmur damlası halkaları ince dalgalanma ekler
+          'float wetRip = photoRain * puddleMask;',
+          'vec2 rp = vRoadWorld.xz; float rt = photoTime * 2.4;',
+          'float ax = rp.x * 5.1 + rt, bz = rp.y * 4.3 - rt * 0.8, cxy = (rp.x + rp.y) * 8.7 - rt * 1.5;',
+          'float rgx = 5.1 * cos(ax) * cos(bz) + 4.35 * cos(cxy);',
+          'float rgz = -4.3 * sin(ax) * sin(bz) + 4.35 * cos(cxy);',
+          'float ripAmt = clamp(wetRip, 0.0, 1.0) * 0.16 * smoothstep(0.55, 0.9, photoWet);',
+          'vec3 ripView = (viewMatrix * vec4(-rgx * 0.09, 0.0, -rgz * 0.09, 0.0)).xyz;',
+          'normal = normalize(mix(normal, nonPerturbedNormal, puddleMask * 0.92) + ripView * ripAmt);'
+        ].join('\n'));
     };
     m.customProgramCacheKey = function () { return 'photo-road-' + (paint ? 'lines' : 'plain'); };
     m.needsUpdate = true;
@@ -137,10 +195,28 @@
     m.onBeforeCompile = function (s, r) {
       old.compile.call(this, s, r);
       s.uniforms.photoMountain = { value: set.color };
-      s.vertexShader = 'varying vec2 vMountain;\n' + s.vertexShader.replace('#include <begin_vertex>',
-        '#include <begin_vertex>\nvMountain = (modelMatrix * vec4(position, 1.0)).xz / 24.0;');
-      s.fragmentShader = 'uniform sampler2D photoMountain; varying vec2 vMountain;\n' + s.fragmentShader.replace('#include <color_fragment>',
-        '#include <color_fragment>\ndiffuseColor.rgb *= mix(vec3(1.0), texture2D(photoMountain, vMountain).rgb * 1.7, 0.48);');
+      const MA = NR.mountainAtmos || (NR.mountainAtmos = { tint: { value: new THREE.Color(1, 1, 1) }, haze: { value: 0.42 }, hazeColor: { value: new THREE.Color(0x9fb4c8) } });
+      s.uniforms.mtTint = MA.tint; s.uniforms.mtHazeAmt = MA.haze; s.uniforms.mtHazeColor = MA.hazeColor;
+      s.vertexShader = 'varying vec2 vMountain; varying float vMtnDist;\n' + s.vertexShader.replace('#include <begin_vertex>', [
+        '#include <begin_vertex>',
+        'vec4 mtW = modelMatrix * vec4(position, 1.0);',
+        'vMountain = mtW.xz / 24.0;',
+        'vMtnDist = distance(mtW.xyz, cameraPosition);'
+      ].join('\n'));
+      s.fragmentShader = 'uniform sampler2D photoMountain; uniform vec3 mtTint, mtHazeColor; uniform float mtHazeAmt; varying vec2 vMountain; varying float vMtnDist;\n' +
+        s.fragmentShader.replace('#include <color_fragment>', [
+          '#include <color_fragment>',
+          'diffuseColor.rgb *= mix(vec3(1.0), texture2D(photoMountain, vMountain).rgb * 1.7, 0.48);',
+          // Pişirilmiş gün batımı paletini nötr kaya/kartopu tonuna indirge, sonra saat/hava tonuyla çarp
+          'float mtLum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));',
+          'float mtSnow = smoothstep(0.68, 0.90, mtLum);',
+          'vec3 mtNeutral = mix(vec3(mtLum) * vec3(0.86, 0.94, 1.08), diffuseColor.rgb, 0.30);',
+          'mtNeutral = mix(mtNeutral, vec3(mtLum) * vec3(1.0, 1.01, 1.04), mtSnow * 0.55);',
+          'diffuseColor.rgb = mtNeutral * mtTint;',
+          // Uzak dağlarda atmosferik perspektif: gökyüzü/sis rengine yumuşak geçiş
+          'float mtHaze = smoothstep(520.0, 2400.0, vMtnDist) * mtHazeAmt;',
+          'diffuseColor.rgb = mix(diffuseColor.rgb, mtHazeColor, mtHaze);'
+        ].join('\n'));
     };
     m.customProgramCacheKey = function () { return old.key + '|photo-mountain'; };
     m.needsUpdate = true;
@@ -172,6 +248,7 @@
   }
   function applyScene(game) {
     const scene = game.scene, profile = game._profile;
+    setupKtx2(game.renderer);
     const asphaltRes = profile === 'pc' && (navigator.deviceMemory || 8) >= 8 ? '4k' : '2k';
     const jobs = [];
     function use(id, res, fn) {
@@ -190,7 +267,7 @@
       const width = track ? track.halfWidth * 2 : 12;
       const length = track ? track.cfg.textureMeters : 14;
       use(dirt ? 'gravel_road' : 'asphalt_02', dirt ? '2k' : asphaltRes, function (set) {
-        road(o.material, set, width / 3, length / 3, !dirt && theme !== 'city', wet);
+        road(o.material, set, width / 3, length / 3, !dirt && theme !== 'city', wet, dirt);
       });
     }
     if (track && track.sidewalkMesh) use('concrete_pavement', '2k', function (set) {
