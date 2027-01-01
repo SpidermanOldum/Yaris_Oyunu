@@ -1,0 +1,80 @@
+{
+ "version": 1,
+ "models": [
+  {
+   "name": "rock_a",
+   "tris": 1280,
+   "verts": 642
+  },
+  {
+   "name": "rock_b",
+   "tris": 1280,
+   "verts": 642
+  },
+  {
+   "name": "rock_c",
+   "tris": 1280,
+   "verts": 642
+  },
+  {
+   "name": "rock_d",
+   "tris": 5120,
+   "verts": 2562
+  },
+  {
+   "name": "cliff_a",
+   "tris": 5120,
+   "verts": 2568
+  },
+  {
+   "name": "cliff_b",
+   "tris": 3840,
+   "verts": 1926
+  },
+  {
+   "name": "house_a",
+   "tris": 12726,
+   "verts": 7371
+  },
+  {
+   "name": "house_b",
+   "tris": 12964,
+   "verts": 7551
+  },
+  {
+   "name": "house_c",
+   "tris": 12786,
+   "verts": 7405
+  },
+  {
+   "name": "haybale",
+   "tris": 2296,
+   "verts": 1330
+  },
+  {
+   "name": "log",
+   "tris": 1714,
+   "verts": 1257
+  },
+  {
+   "name": "fence",
+   "tris": 900,
+   "verts": 590
+  },
+  {
+   "name": "bench",
+   "tris": 2880,
+   "verts": 1666
+  },
+  {
+   "name": "pole",
+   "tris": 1684,
+   "verts": 1018
+  },
+  {
+   "name": "grass_tuft",
+   "tris": 896,
+   "verts": 1120
+  }
+ ]
+}
